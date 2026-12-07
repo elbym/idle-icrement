@@ -21,13 +21,27 @@ from kreislauf.chronik import REFERENCE_PATH  # noqa: E402
 from kreislauf.game import PRESTIGE_MIN, Game  # noqa: E402
 from kreislauf.infinity import CHALLENGES, UPGRADES  # noqa: E402
 from kreislauf.numbers import fmt_time, plain  # noqa: E402
+from kreislauf.urknall import NODES  # noqa: E402
 
 CHALLENGE_GIVE_UP = 3 * 3600   # Herausforderung abbrechen, wenn sie so lange dauert
+
+# Konstellationen in der Reihenfolge, in der der Bot sie belegt
+STAR_ORDER = ["lehrer", "laeufer", "sammler", "schatz", "dynamo", "schmied", "ausdauer", "waechter"]
 
 
 def step(g: Game, t: float, state: dict) -> None:
     """Eine Sekunde spielen und danach alle Entscheidungen treffen."""
     g.tick(1.0)
+    if not g.auto_on("urknall") and g.can_urknall() and g.auto_urknall_ready():
+        g.urknall()
+    for n in NODES:
+        g.buy_node(n.key)
+    if g.stars_editable():
+        for key in STAR_ORDER:
+            if len(g.stars) >= g.slots():
+                break
+            if key not in g.stars:
+                g.toggle_star(key)
     if not g.auto_on("buy"):
         g.buy_all()
     if not g.auto_on("asc"):
@@ -61,7 +75,7 @@ def step(g: Game, t: float, state: dict) -> None:
 
 
 def main() -> None:
-    hours = float(sys.argv[1]) if len(sys.argv) > 1 else 12
+    hours = float(sys.argv[1]) if len(sys.argv) > 1 else 18
     g = Game()
     state = {"challenge_start": 0.0}
     t = 0
@@ -69,7 +83,8 @@ def main() -> None:
         step(g, t, state)
         t += 1
         if t % 1800 == 0:
-            print(f"{fmt_time(t)}  Fortschritt {g.progress():8.1f}  UP {plain(g.up)}", flush=True)
+            print(f"{fmt_time(t)}  Fortschritt {g.progress():8.1f}  UP {plain(g.up):>10}  Rekord {plain(g.score):>10}"
+                  f"  Urknalls {g.urknalls}  Funken {plain(g.funken_total)}  Knoten {len(g.nodes)}", flush=True)
     h = g.history
     data = {
         "hours": hours,

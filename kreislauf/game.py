@@ -18,6 +18,11 @@ Kern-Mechanik:
   * Grenzbruch (Upgrade): Danach wachsen Punkte über die Grenze, mehr Punkte
     geben mehr UP; wiederholbare Upgrades verbrauchen UP dauerhaft.
 
+  * Urknall: Ab 1e2500 Punkten nach dem Grenzbruch. Setzt auch UP, Upgrades
+    und Beförderungen zurück und gibt Funken für den Funken-Baum; dazu
+    Meilensteine, Konstellationen (Boni mit begrenzten Plätzen) und
+    Urknall-Herausforderungen.
+
 Alle Boni, die Ringe beeinflussen, werden in ``Game.modifiers()`` gesammelt.
 """
 
@@ -43,8 +48,23 @@ from .infinity import (
     UPGRADE_BY_KEY,
 )
 from .numbers import D, ONE, ZERO, floor, log10
+from .urknall import (
+    BASE_SLOTS,
+    GEDAECHTNIS_LEVELS,
+    KEEP_LEVELS,
+    KEEP_LEVELS_NODE,
+    KEPT_UPGRADES,
+    LEHRER_LEVELS,
+    NODE_BY_KEY,
+    SPARK_BASE,
+    SPARK_POWER,
+    STAR_BY_KEY,
+    U_CHALLENGE_BY_KEY,
+    URKNALL_LOG,
+    URKNALL_MIN,
+)
 
-SAVE_VERSION = 5
+SAVE_VERSION = 6
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -274,6 +294,8 @@ def default_auto() -> dict:
         "promote_levels": 1,       # mindestens so viele Level Gewinn
         "infinity": True,
         "infinity_factor": 1.0,    # nach Grenzbruch: erst wenn UP-Gewinn ≥ Faktor × aktuelle UP
+        "urknall": True,
+        "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken insgesamt
     }
 
 
@@ -301,6 +323,16 @@ class Game:
     auto: dict = field(default_factory=default_auto)
     rebuy: dict[str, int] = field(default_factory=new_rebuy)
     up_total: D = ZERO             # insgesamt verdiente UP (für die Chronik)
+    # Urknall
+    funken: D = ZERO               # ausgebbar
+    funken_total: D = ZERO         # insgesamt verdient
+    urknalls: int = 0
+    nodes: set[str] = field(default_factory=set)       # gekaufte Knoten des Funken-Baums
+    stars: set[str] = field(default_factory=set)       # aktive Konstellationen
+    u_challenge: str | None = None
+    u_challenges_done: set[str] = field(default_factory=set)
+    urknall_infs: int = 0          # Unendlichkeiten seit dem letzten Urknall
+    urknall_time: float = 0.0      # seit dem letzten Urknall
     # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
@@ -319,6 +351,8 @@ class Game:
         ratio = D("-0.02") if "teuer" in self.challenges_done else ZERO
         if self.challenge == "teuer":
             ratio += D("0.1")
+        if self.star("schmied"):
+            ratio -= D("0.03")
         short = self.challenge == "kurz"
         for r in self.rings:
             r.ratio_add = ratio
@@ -327,28 +361,51 @@ class Game:
 
     # --- Boni -----------------------------------------------------------------
     def has(self, upgrade: str) -> bool:
-        return upgrade in self.upgrades
+        """Unendlichkeits-Upgrade oder Knoten des Funken-Baums gekauft."""
+        return upgrade in self.upgrades or upgrade in self.nodes
+
+    def star(self, key: str) -> bool:
+        """Konstellation aktiv."""
+        return key in self.stars
+
+    def u_done(self, key: str) -> bool:
+        return key in self.u_challenges_done
 
     def promo_levels(self) -> dict[str, int]:
         return {k: promotion_level(xp) for k, xp in self.promo_xp.items()}
 
     def promo_effects(self) -> dict[str, float]:
-        if self.challenge == "ohne_bef":
+        if self.challenge == "ohne_bef" or self.u_challenge == "gedaechtnislos":
             return promotion_effects({})
-        return promotion_effects(self.promo_levels())
+        levels = self.promo_levels()
+        bonus = (LEHRER_LEVELS if self.star("lehrer") else 0) + (GEDAECHTNIS_LEVELS if self.u_done("gedaechtnislos") else 0)
+        if bonus:
+            levels = {k: v + bonus for k, v in levels.items()}
+        return promotion_effects(levels)
 
     def broken(self) -> bool:
         """Grenzbruch gekauft: Punkte dürfen über die Grenze wachsen."""
         return self.has("grenzbruch")
 
     def energy_power(self) -> D:
-        return ENERGY_POWER + D("0.02") * self.rebuy["energiefluss"]
+        power = ENERGY_POWER + D("0.02") * self.rebuy["energiefluss"]
+        if self.u_done("stillstand"):
+            power += D("0.1")
+        return power
 
     def energy_effect(self) -> D:
         return (ONE + self.energy) ** self.energy_power()
 
     def gen_factor(self) -> D:
-        return D(2) ** self.rebuy["gen_plus"]
+        f = D(2) ** self.rebuy["gen_plus"]
+        if self.has("kernkraft"):
+            f *= 100
+        if self.star("dynamo"):
+            f *= 1000
+        return f
+
+    def gens_active(self) -> bool:
+        return self.has("gens") and self.u_challenge != "stillstand"
 
     def modifiers(self) -> Modifiers:
         """Sammelt alle globalen Boni."""
@@ -360,6 +417,10 @@ class Game:
             speed *= (1 + self.infinities) ** 0.3
         if "fuenf" in self.challenges_done:
             speed *= 1.5
+        if self.has("glut"):
+            speed *= 3
+        if self.star("laeufer"):
+            speed *= 1 + self.urknalls
         speed = min(MAX_SPEED, speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
         asc_power = eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0)
         exp_add = ZERO
@@ -368,11 +429,22 @@ class Game:
         if self.has("exp2"):
             exp_add += D("0.02")
         exp_add += D("0.005") * self.rebuy["exp_plus"]
+        if self.has("tiefenzeit"):
+            exp_add += D("0.05")
+        if self.u_done("gegenwind"):
+            exp_add += D("0.05")
+        gain = D(repr(eff["ertrag"])) * self.energy_effect() * D(2) ** self.rebuy["ertrag_plus"]
+        if self.has("glut"):
+            gain *= 3
+        if self.star("sammler"):
+            gain *= (1 + self.funken_total) ** D("0.5")
+        if self.has("urfeuer"):
+            gain *= 1 + self.funken_total
         p_mult = ONE
         if self.has("prestige_time"):
             p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
         return Modifiers(
-            gain=D(repr(eff["ertrag"])) * self.energy_effect() * D(2) ** self.rebuy["ertrag_plus"],
+            gain=gain,
             speed=speed,
             asc_power=D(repr(asc_power)),
             milestone=1.6 if "kurz" in self.challenges_done else MILESTONE_SPEED,
@@ -398,7 +470,10 @@ class Game:
 
     def exponent(self, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
-        return self.p_exp + mods.exp_add
+        exp = self.p_exp + mods.exp_add
+        if self.u_challenge == "gegenwind":
+            exp *= D("0.8")
+        return exp
 
     def income_per_lap(self, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
@@ -415,7 +490,12 @@ class Game:
         return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
 
     def max_rings(self) -> int:
-        return 5 if self.challenge == "fuenf" else len(self.rings)
+        n = len(self.rings)
+        if self.u_challenge == "einsamkeit":
+            n = 6
+        if self.challenge == "fuenf":
+            n = min(n, 5)
+        return n
 
     def is_unlocked(self, i: int) -> bool:
         if i >= self.max_rings():
@@ -455,12 +535,13 @@ class Game:
         self.total_time += dt
         self.run_time += dt
         self.inf_time += dt
+        self.urknall_time += dt
         if self.total_time >= self.history.next_time():
             self.history.record(self.total_time, self.progress())
         self.automate()
 
     def _tick_generators(self, dt: float) -> None:
-        if not self.has("gens"):
+        if not self.gens_active():
             return
         step = D(repr(dt))
         # von oben nach unten: Generator k erzeugt Generator k-1
@@ -500,7 +581,7 @@ class Game:
     # --- Chronik ----------------------------------------------------------------
     def progress(self) -> float:
         """Fortschrittswert für Chronik und Schatten (steigt nur)."""
-        return progress_index(self.best_score, self.up_total)
+        return progress_index(self.best_score, self.up_total, self.funken_total)
 
     def mark(self, event: str) -> None:
         """Merkt sich, wann ein Ereignis zum ersten Mal passiert ist."""
@@ -514,11 +595,15 @@ class Game:
             "prestige": "auto_prestige",
             "promote": "auto_promote",
             "infinity": "auto_infinity",
+            "urknall": "uhrwerk",
         }[name]
         return self.has(upgrade) and bool(self.auto.get(name))
 
     def automate(self) -> None:
-        if not self.upgrades:
+        if not self.upgrades and not self.nodes:
+            return
+        if self.auto_on("urknall") and self.can_urknall() and self.auto_urknall_ready():
+            self.urknall()
             return
         if self.can_infinity():
             if self.auto_on("infinity") and self.auto_infinity_ready():
@@ -547,6 +632,9 @@ class Game:
         if not self.broken():
             return True
         return self.up_gain() >= self.up * D(repr(self.auto.get("infinity_factor", 1.0)))
+
+    def auto_urknall_ready(self) -> bool:
+        return self.funken_gain() >= max(ONE, self.funken_total * D(repr(self.auto.get("urknall_factor", 1.0))))
 
     def auto_promote_choice(self) -> str | None:
         """Der Bonus mit dem niedrigsten Level, falls er genug Level gewinnt."""
@@ -632,7 +720,8 @@ class Game:
         if lg > LOG_INF_LIMIT:
             # Über der Grenze zählen nur √(zusätzliche Stellen), sonst schaukelt
             # sich Prestige → Punkte → Prestige ins Unendliche auf.
-            lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT).sqrt()
+            power = D("0.6") if self.star("ausdauer") else D("0.5")
+            lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT) ** power
         lg -= 9
         return PRESTIGE_BASE ** lg, ONE + lg / PRESTIGE_EXP_DIV
 
@@ -717,9 +806,13 @@ class Game:
         done = set(self.challenges_done)
         if self.challenge and self.can_infinity():
             done.add(self.challenge)  # wird mit dieser Unendlichkeit geschafft
-        gain = UP_BASE * (1 + len(done))
+        gain = UP_BASE * (1 + len(done) * (2 if self.star("waechter") else 1))
         if self.has("up_mult"):
             gain *= 2
+        if self.has("nachgluehen"):
+            gain *= 3
+        if self.star("schatz"):
+            gain *= 1 + log10(1 + self.funken_total)
         gain *= D(2) ** self.rebuy["up_plus"]
         return floor(gain * self.break_bonus())
 
@@ -727,7 +820,8 @@ class Game:
         """UP-Faktor für Punkte über der Grenze (nur nach dem Grenzbruch)."""
         if not self.broken() or self.score <= INF_LIMIT:
             return ONE
-        return (log10(self.score) / LOG_INF_LIMIT) ** BREAK_UP_POWER
+        power = D("3.5") if self.has("grenzgaenger") else BREAK_UP_POWER
+        return (log10(self.score) / LOG_INF_LIMIT) ** power
 
     def rebuy_cost(self, key: str) -> D:
         r = REBUY_BY_KEY[key]
@@ -764,6 +858,7 @@ class Game:
         if len(self.challenges_done) == len(CHALLENGE_BY_KEY):
             self.mark("challenges")
         self.infinities += 1
+        self.urknall_infs += 1
         if self.fastest_inf == 0 or self.inf_time < self.fastest_inf:
             self.fastest_inf = self.inf_time
         self._reset_infinity()
@@ -788,7 +883,7 @@ class Game:
 
     def buy_generator(self, i: int) -> bool:
         g = self.gens[i]
-        if not self.has("gens") or self.up < g.cost:
+        if not self.gens_active() or self.up < g.cost:
             return False
         self.up -= g.cost
         g.bought += 1
@@ -807,6 +902,107 @@ class Game:
             return False
         self.challenge = None
         self._reset_infinity()
+        return True
+
+    # --- Urknall ------------------------------------------------------------------
+    def urknall_unlocked(self) -> bool:
+        return self.urknalls > 0 or self.can_urknall()
+
+    def can_urknall(self) -> bool:
+        return self.broken() and self.score >= URKNALL_MIN
+
+    def funken_gain(self) -> D:
+        """Funken, die ein Urknall jetzt bringen würde."""
+        if not self.can_urknall():
+            return ZERO
+        gain = SPARK_BASE * (log10(self.score) / URKNALL_LOG) ** SPARK_POWER
+        if self.has("funkenflug"):
+            gain *= 2
+        return floor(gain)
+
+    def slots(self) -> int:
+        n = BASE_SLOTS
+        n += sum(1 for m in (3, 8) if self.urknalls >= m)
+        n += sum(1 for k in ("sternenstaub", "sternenstaub2") if self.has(k))
+        if self.u_done("einsamkeit"):
+            n += 1
+        return n
+
+    def stars_editable(self) -> bool:
+        """Konstellationen und Urknall-Herausforderungen: nur bis zur ersten Unendlichkeit nach einem Urknall."""
+        return self.urknalls > 0 and self.urknall_infs == 0
+
+    def toggle_star(self, key: str) -> bool:
+        if key not in STAR_BY_KEY or not self.stars_editable():
+            return False
+        if key in self.stars:
+            self.stars.discard(key)
+        elif len(self.stars) < self.slots():
+            self.stars.add(key)
+        else:
+            return False
+        self.apply_rules()
+        return True
+
+    def can_buy_node(self, key: str) -> bool:
+        n = NODE_BY_KEY[key]
+        return key not in self.nodes and all(r in self.nodes for r in n.requires) and self.funken >= n.cost
+
+    def buy_node(self, key: str) -> bool:
+        if key not in NODE_BY_KEY or not self.can_buy_node(key):
+            return False
+        self.funken -= NODE_BY_KEY[key].cost
+        self.nodes.add(key)
+        return True
+
+    def urknall(self) -> D:
+        """Löst den Urknall aus. Gibt die gewonnenen Funken zurück."""
+        if not self.can_urknall():
+            return ZERO
+        gain = self.funken_gain()
+        if self.u_challenge:
+            self.u_challenges_done.add(self.u_challenge)
+            self.u_challenge = None
+        self.funken += gain
+        self.funken_total += gain
+        self.urknalls += 1
+        self.mark("urknall")
+        self._reset_urknall()
+        return gain
+
+    def _reset_urknall(self) -> None:
+        """Setzt alles zurück, was die Meilensteine nicht schützen."""
+        n = self.urknalls
+        keep = set(KEPT_UPGRADES) if n >= 1 else set()
+        if n >= 20:
+            keep.add("grenzbruch")
+        self.upgrades &= keep
+        self.up = D(100) if n >= 2 else ZERO
+        self.rebuy = new_rebuy()
+        self.gens = new_generators()
+        self.energy = ZERO
+        if n < 5:
+            self.challenges_done = set()
+        self.challenge = None
+        keep = max([f for m, f in KEEP_LEVELS.items() if n >= m] + [KEEP_LEVELS_NODE if self.has("erinnerung") else 0.0])
+        levels = self.promo_levels()
+        self.promo_xp = {k: promotion_xp_for(int(levels[k] * keep)) for k in self.promo_xp}
+        self.urknall_infs = 0
+        self.urknall_time = 0.0
+        self._reset_infinity()
+
+    def start_u_challenge(self, key: str) -> bool:
+        if key not in U_CHALLENGE_BY_KEY or self.u_challenge or not self.stars_editable():
+            return False
+        self.u_challenge = key
+        self._reset_infinity()
+        return True
+
+    def abort_u_challenge(self) -> bool:
+        if not self.u_challenge:
+            return False
+        self.u_challenge = None
+        self.apply_rules()
         return True
 
     # --- Speichern --------------------------------------------------------------
@@ -830,6 +1026,15 @@ class Game:
             "auto": self.auto,
             "rebuy": self.rebuy,
             "up_total": str(self.up_total),
+            "funken": str(self.funken),
+            "funken_total": str(self.funken_total),
+            "urknalls": self.urknalls,
+            "nodes": sorted(self.nodes),
+            "stars": sorted(self.stars),
+            "u_challenge": self.u_challenge,
+            "u_challenges_done": sorted(self.u_challenges_done),
+            "urknall_infs": self.urknall_infs,
+            "urknall_time": self.urknall_time,
             "best_score": str(self.best_score),
             "total_time": self.total_time,
             "run_time": self.run_time,
@@ -882,6 +1087,15 @@ class Game:
             auto=auto,
             rebuy=rebuy,
             up_total=up_total,
+            funken=D(d.get("funken", "0")),
+            funken_total=D(d.get("funken_total", "0")),
+            urknalls=int(d.get("urknalls", 0)),
+            nodes={k for k in d.get("nodes", []) if k in NODE_BY_KEY},
+            stars={k for k in d.get("stars", []) if k in STAR_BY_KEY},
+            u_challenge=d.get("u_challenge") if d.get("u_challenge") in U_CHALLENGE_BY_KEY else None,
+            u_challenges_done={k for k in d.get("u_challenges_done", []) if k in U_CHALLENGE_BY_KEY},
+            urknall_infs=int(d.get("urknall_infs", 0)),
+            urknall_time=float(d.get("urknall_time", 0.0)),
             best_score=D(d["best_score"]),
             total_time=total_time,
             run_time=float(d["run_time"]),

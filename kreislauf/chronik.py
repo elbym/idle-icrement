@@ -3,6 +3,7 @@
 Der Fortschritt wird als eine einzige, nur steigende Zahl gemessen:
 
     Fortschritt = Stellen des Punkte-Rekords + UP_WEIGHT · Stellen der insgesamt verdienten UP
+                  + SPARK_WEIGHT · Stellen der insgesamt verdienten Funken
 
 Vor der ersten Unendlichkeit sind das einfach die Stellen des Rekords (bis 308).
 Danach steht der Rekord lange an der Grenze; dann steigt der Wert über die
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from .numbers import D, log10
 
 UP_WEIGHT = 50.0
+SPARK_WEIGHT = 500.0
 HISTORY_STEP = 60.0     # Sekunden zwischen zwei Werten (am Anfang)
 HISTORY_MAX = 2000      # danach wird ausgedünnt
 
@@ -32,6 +34,7 @@ EVENTS = [
     ("infinity", "Erste Unendlichkeit"),
     ("challenges", "Alle Herausforderungen"),
     ("grenzbruch", "Grenzbruch"),
+    ("urknall", "Erster Urknall"),
 ]
 
 REFERENCE_PATH = os.path.join(os.path.dirname(__file__), "referenz.json")
@@ -42,8 +45,8 @@ def digits(x: D) -> float:
     return float(log10(x + 1))
 
 
-def progress_index(best_score: D, up_total: D) -> float:
-    return digits(best_score) + UP_WEIGHT * digits(up_total)
+def progress_index(best_score: D, up_total: D, funken_total: D = D(0)) -> float:
+    return digits(best_score) + UP_WEIGHT * digits(up_total) + SPARK_WEIGHT * digits(funken_total)
 
 
 @dataclass

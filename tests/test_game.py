@@ -4,7 +4,7 @@ import unittest
 
 import json
 
-from kreislauf.game import PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
+from kreislauf.game import promotion_effects, PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
 from kreislauf.infinity import INF_LIMIT
 from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, plain
 
@@ -570,3 +570,138 @@ class ChronikTest(unittest.TestCase):
         self.assertEqual(log_ticks(400, 3500), [500, 1000, 2000])       # zu wenig → 1-2-5
         self.assertEqual(log_ticks(400, 3500, min_ticks=2), [1000, 3000])
         self.assertEqual(log_ticks(450, 520), [500])                   # notfalls weniger
+
+
+class UrknallTest(unittest.TestCase):
+    def ready(self, **kw):
+        from kreislauf.urknall import URKNALL_MIN
+        g = Game(**kw)
+        g.upgrades |= {"auto_buy", "exp1", "gens", "grenzbruch", "chronik"}
+        g.score = URKNALL_MIN
+        return g
+
+    def test_unlock_and_spark_gain(self):
+        from kreislauf.urknall import URKNALL_LOG
+        g = Game(score=D(10) ** URKNALL_LOG)
+        self.assertFalse(g.can_urknall())          # erst nach dem Grenzbruch
+        g = self.ready()
+        self.assertTrue(g.can_urknall())
+        self.assertEqual(g.funken_gain(), 3)
+        g.score = D(10) ** (URKNALL_LOG * 2)
+        self.assertEqual(g.funken_gain(), 48)
+        g.nodes.add("funkenflug")
+        self.assertEqual(g.funken_gain(), 96)
+
+    def test_first_urknall_resets(self):
+        g = self.ready(up=D(500), p_mult=D(1e9))
+        g.promo_xp["tempo"] = 2 ** 9 - 1      # Level 9
+        g.challenges_done.add("kurz")
+        g.gens[0].bought = 3
+        g.rebuy["tempo_plus"] = 2
+        self.assertEqual(g.urknall(), 3)
+        self.assertEqual((g.funken, g.funken_total, g.urknalls), (3, 3, 1))
+        self.assertEqual(g.upgrades, {"auto_buy", "chronik"})  # Meilenstein 1
+        self.assertEqual(g.up, 0)
+        self.assertEqual(g.promo_levels()["tempo"], 4)  # Meilenstein 1: Hälfte
+        self.assertEqual(g.challenges_done, set())
+        self.assertEqual(g.gens[0].bought, 0)
+        self.assertEqual(g.rebuy["tempo_plus"], 0)
+        self.assertEqual((g.score, g.p_mult), (0, 1))
+        self.assertIn("urknall", g.events)
+        self.assertFalse(g.urknall())  # Punkte sind weg
+
+    def test_milestones(self):
+        g = self.ready(urknalls=19)
+        g.promo_xp["tempo"] = 2 ** 40 - 1   # Level 40
+        g.challenges_done.add("kurz")
+        g.urknall()
+        self.assertEqual(g.up, 100)                   # ab 2
+        self.assertEqual(g.challenges_done, {"kurz"})  # ab 5
+        self.assertEqual(g.promo_levels()["tempo"], 36)  # ab 12: 90 % der Level
+        self.assertIn("grenzbruch", g.upgrades)        # ab 20
+        self.assertEqual(g.slots(), 4)                 # 2 + Meilensteine 3 und 8
+
+    def test_stars_only_before_first_infinity(self):
+        from kreislauf.infinity import INF_LIMIT
+        g = Game()
+        self.assertFalse(g.toggle_star("lehrer"))     # vor dem ersten Urknall
+        g = self.ready()
+        g.urknall()
+        self.assertTrue(g.toggle_star("lehrer"))
+        self.assertTrue(g.toggle_star("schmied"))
+        self.assertFalse(g.toggle_star("dynamo"))     # nur 2 Plätze
+        self.assertEqual(g.rings[0].cost_ratio, D("1.15"))
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertFalse(g.toggle_star("lehrer"))     # nach der ersten Unendlichkeit gesperrt
+        self.assertIn("lehrer", g.stars)
+
+    def test_star_effects(self):
+        g = Game(urknalls=3, funken_total=D(99), p_mult=PROMOTION_MIN * 1000)
+        base_speed, base_gain = g.modifiers().speed, g.modifiers().gain
+        g.stars |= {"laeufer", "sammler"}
+        self.assertAlmostEqual(g.modifiers().speed, base_speed * 4)
+        self.assertAlmostEqual(float(g.modifiers().gain), float(base_gain) * 10, places=6)
+        g.stars.add("lehrer")
+        self.assertEqual(g.promo_effects(), promotion_effects({k: 10 for k in g.promo_xp}))
+
+    def test_erinnerung_keeps_three_quarters(self):
+        g = self.ready()
+        g.nodes.add("erinnerung")
+        g.promo_xp["ertrag"] = 2 ** 20 - 1   # Level 20
+        g.urknall()
+        self.assertEqual(g.promo_levels()["ertrag"], 15)
+
+    def test_nodes_need_parents_and_funken(self):
+        g = Game(funken=D(3))
+        self.assertFalse(g.buy_node("nachgluehen"))   # braucht Glut
+        self.assertTrue(g.buy_node("glut"))
+        self.assertTrue(g.buy_node("nachgluehen"))
+        self.assertEqual(g.funken, 0)
+        self.assertAlmostEqual(g.modifiers().speed, 3.0)
+        self.assertTrue(g.has("glut"))
+
+    def test_u_challenges(self):
+        g = self.ready()
+        g.urknall()
+        self.assertTrue(g.start_u_challenge("einsamkeit"))
+        self.assertFalse(g.start_u_challenge("gegenwind"))  # nur eine
+        self.assertEqual(g.max_rings(), 6)
+        g.abort_u_challenge()
+        g.start_u_challenge("gegenwind")
+        g.p_exp = D(2)
+        self.assertEqual(g.exponent(), D("1.6"))  # 2 × 0,8
+        g.upgrades.add("grenzbruch")
+        from kreislauf.urknall import URKNALL_MIN
+        g.score = URKNALL_MIN
+        g.urknall()
+        self.assertIn("gegenwind", g.u_challenges_done)
+        self.assertIsNone(g.u_challenge)
+        self.assertEqual(g.modifiers().exp_add, D("0.05"))
+
+    def test_stillstand_stops_generators(self):
+        g = self.ready()
+        g.urknall()
+        g.upgrades.add("gens")
+        g.up = D(10)
+        g.start_u_challenge("stillstand")
+        self.assertFalse(g.buy_generator(0))
+
+    def test_auto_urknall(self):
+        g = self.ready()
+        g.tick(0.1)
+        self.assertEqual(g.urknalls, 0)              # ohne Uhrwerk nicht
+        g = self.ready()
+        g.nodes.add("uhrwerk")
+        g.tick(0.1)
+        self.assertEqual(g.urknalls, 1)
+
+    def test_save_roundtrip_v6(self):
+        g = Game(funken=D(4), funken_total=D(9), urknalls=2, urknall_infs=1)
+        g.nodes |= {"glut"}
+        g.stars |= {"lehrer"}
+        g.u_challenge = "einsamkeit"
+        g.u_challenges_done |= {"stillstand"}
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        for k in ("funken", "funken_total", "urknalls", "nodes", "stars", "u_challenge", "u_challenges_done", "urknall_infs"):
+            self.assertEqual(getattr(h, k), getattr(g, k), k)

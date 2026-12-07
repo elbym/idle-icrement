@@ -57,6 +57,7 @@ In allen Ansichten:
 | `A` | Ascension für alle bereiten Ringe |
 | `p` | Prestige (zweimal drücken zum Bestätigen) |
 | `u` | Unendlichkeit (zweimal drücken zum Bestätigen) |
+| `k` | Urknall (zweimal drücken zum Bestätigen) |
 | `s` | speichern (zusätzlich automatisch alle 30 s und beim Beenden) |
 | `q` | speichern und beenden |
 
@@ -70,7 +71,9 @@ In den einzelnen Ansichten:
 | Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
 | Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) |
-| Automatik | `1`–`5` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch) |
+| Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
+| Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
+| Automatik | `1`–`6` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
 ## Spielprinzip
 
@@ -137,18 +140,80 @@ In den einzelnen Ansichten:
   Ansicht „Verlauf“ frei. Sie zeigt deinen Fortschritt als Kurve über die Spielzeit
   (y-Achse logarithmisch, damit frühe und späte Phase gleich gut lesbar sind),
   mit Marken für erstes Prestige (P), erste Beförderung (B), erste Unendlichkeit (∞),
-  alle Herausforderungen (H) und Grenzbruch (G). Aufgezeichnet wird von Anfang an,
+  alle Herausforderungen (H), Grenzbruch (G) und ersten Urknall (U). Aufgezeichnet wird von Anfang an,
   auch vor dem Kauf.
 
   Der **Fortschritt** ist ein einziger Wert, der nur steigt:
-  `Stellen des Punkte-Rekords + 50 × Stellen der insgesamt verdienten UP`.
+  `Stellen des Punkte-Rekords + 50 × Stellen der verdienten UP + 500 × Stellen der verdienten Funken`.
 
   Der **Schatten** legt die Kurve einer Referenz-Strategie daneben: ein Bot, der das
   Spiel mit festen, guten Regeln spielt. Er ist nicht perfekt, man kann ihn schlagen.
   In der Kopfzeile steht, wie weit du vor oder hinter ihm liegst (die Zeit, die der
   Schatten für deinen jetzigen Fortschritt gebraucht hat, minus deine Spielzeit). Neben
   der Kurve stehen die Wendepunkte im Vergleich. Nach einer Balance-Änderung wird die
-  Referenz mit `python3 tools/referenz.py` neu erzeugt (dauert etwa 25 Minuten).
+  Referenz mit `python3 tools/referenz.py` neu erzeugt (18 Stunden Spielzeit, dauert etwa 45 Minuten).
+- **Urknall** (Taste `k`, zweimal drücken): möglich ab 1e3000 Punkten nach dem
+  Grenzbruch. Setzt fast alles zurück, auch UP, Upgrades, wiederholbare Upgrades,
+  Generatoren, Herausforderungen und Beförderungen. Dafür gibt es **Funken**:
+  `3 × (Stellen / 3000)⁴`, also 3 bei 1e3000 und 48 bei 1e6000.
+
+  **Meilensteine** nach Anzahl der Urknalls:
+
+  | Urknalls | Belohnung |
+  |---|---|
+  | 1 | Automatik-Upgrades, Chronik und Schatten bleiben; die Hälfte der Beförderungs-Level bleibt |
+  | 2 | Start mit 100 UP nach jedem Urknall |
+  | 3 | 3. Konstellations-Platz |
+  | 5 | Herausforderungen bleiben geschafft |
+  | 8 | 4. Konstellations-Platz |
+  | 12 | 90 % der Beförderungs-Level bleiben erhalten |
+  | 20 | Grenzbruch bleibt gekauft |
+
+  **Funken-Baum** (Ansicht „Urknall“), Knoten mit Voraussetzungen:
+
+  | Knoten | Funken | Wirkung |
+  |---|---|---|
+  | Glut | 1 | Runden/s ×3 und Mult-Zuwachs ×3 |
+  | Erinnerung | 1 | beim Urknall bleiben drei Viertel der Beförderungs-Level |
+  | Nachglühen | 2 | UP-Gewinn ×3 |
+  | Funkenflug | 2 | Funken-Gewinn ×2 |
+  | Sternenstaub | 3 | +1 Konstellations-Platz |
+  | Uhrwerk | 3 | Auto-Urknall (in der Automatik-Ansicht) |
+  | Kernkraft | 5 | alle Generatoren ×100 |
+  | Tiefenzeit | 8 | Exponent +0,05 |
+  | Grenzgänger | 15 | Grenzbruch-Bonus ^3 → ^3,5 |
+  | Urfeuer | 25 | Mult-Zuwachs × (1 + Funken insgesamt) |
+  | Sternenstaub II | 50 | +1 Konstellations-Platz |
+
+  **Konstellationen** (Ansicht „Sterne“): dauerhafte Boni, aber nur so viele gleichzeitig,
+  wie es Plätze gibt (2 am Anfang, mehr durch Meilensteine, Funken-Baum und
+  „Einsamkeit“). Die Auswahl lässt sich nur bis zur ersten Unendlichkeit nach einem
+  Urknall ändern.
+
+  | Konstellation | Wirkung |
+  |---|---|
+  | Schmied | Kostenfaktor aller Ringe −0,03 |
+  | Läufer | Runden/s × (1 + Urknalls) |
+  | Sammler | Mult-Zuwachs × (1 + Funken insgesamt)^0,5 |
+  | Lehrer | +10 Level auf jeden Beförderungs-Bonus |
+  | Wächter | Herausforderungen zählen doppelt für UP |
+  | Dynamo | alle Generatoren ×1000 |
+  | Ausdauer | Prestige über der Grenze: Stellen^0,6 statt Wurzel |
+  | Schatz | UP × (1 + log10(1 + Funken insgesamt)) |
+
+  **Urknall-Herausforderungen:** ein ganzer Urknall-Durchlauf bis 1e3000 mit Erschwernis.
+  Starten lassen sie sich wie die Konstellationen nur bis zur ersten Unendlichkeit nach
+  einem Urknall; geschafft sind sie mit dem nächsten Urknall.
+
+  | Herausforderung | Erschwernis | Belohnung |
+  |---|---|---|
+  | Stillstand | keine Generatoren | Energie-Hochzahl +0,1 |
+  | Einsamkeit | nur die ersten 6 Ringe | +1 Konstellations-Platz |
+  | Gegenwind | Exponent ×0,8 | Exponent +0,05 |
+  | Gedächtnislos | Beförderungs-Boni wirken nicht | +5 Level auf jeden Beförderungs-Bonus |
+
+  In der Simulation (Referenz-Strategie) dauert der Weg zum ersten Urknall etwa
+  8,5 Stunden, jeder weitere Durchlauf geht deutlich schneller.
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
   auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
@@ -156,7 +221,7 @@ In den einzelnen Ansichten:
 - **Offline-Fortschritt:** Beim Start wird die Zeit seit dem letzten Speichern
   nachgerechnet, höchstens 24 Stunden.
 
-## Geplante Ausbaustufen
+## Ausbaustufen
 
 1. ✅ Ringe, Ascension, Prestige
 2. ✅ Meilensteine, Beförderung mit vier wählbaren Dauer-Boni
@@ -164,7 +229,9 @@ In den einzelnen Ansichten:
 4. Weitere Ebene
    - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
    - Chronik und Schatten ✅
-   - 4b Urknall: Funken, Konstellationen, neue Herausforderungen (Plan in [docs/plan.md](docs/plan.md))
+   - 4b ✅ Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen
+
+Der Plan und die Entscheidungen dazu stehen in [docs/plan.md](docs/plan.md).
 
 ## Tests
 

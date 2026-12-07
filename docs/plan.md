@@ -9,100 +9,59 @@ Stand der Stufen:
 | 3 | Unendlichkeit: Upgrades, Automatik, Generatoren, Herausforderungen | ✅ |
 | 4a | Grenzbruch: Punkte über 1,8e308, wiederholbare Upgrades | ✅ |
 | – | Chronik und Schatten: eigener Verlauf als Kurve, Vergleich mit einer Referenz-Strategie | ✅ |
-| 4b | Urknall: Funken, Konstellationen, Urknall-Herausforderungen | geplant |
+| 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
 
-## Stufe 4b: Urknall
+Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
+in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
+
+## Stufe 4b: Urknall – Entscheidungen
 
 Eine dritte Reset-Ebene über der Unendlichkeit. Sie soll sich anfühlen wie
 der Schritt von Prestige zur Unendlichkeit: Man verliert viel, wird aber
 spürbar schneller und bekommt neue Werkzeuge.
 
-### Freischaltung und Reset
+### Abweichungen vom ursprünglichen Plan (nach Simulation)
 
-- Möglich ab einem Rekord von **1e1000 Punkten im aktuellen Durchlauf** nach dem
-  Grenzbruch. Wir koppeln den Urknall an Punkte und nicht an UP, weil die
-  Preise der wiederholbaren Upgrades sonst die Freischaltung bestimmen würden.
-- Taste `k` (zweimal drücken zum Bestätigen).
-- **Setzt zurück:** Punkte, Ringe, Prestige, Beförderungen (komplett), UP,
-  Unendlichkeits-Upgrades außer Automatik, wiederholbare Upgrades,
-  Generatoren, Energie, Herausforderungen.
-- **Bleibt:** Automatik-Upgrades (ab Meilenstein, siehe unten), Chronik und
-  Schatten, Statistik, Verlauf.
+- **Schwelle 1e3000 statt 1e1000.** 1e1000 war schon eine Stunde nach dem
+  Grenzbruch erreicht. Mit 1e3000 liegt der erste Urknall bei etwa 8,5 h
+  Spielzeit (Grenzbruch bei 6,5 h), kurz bevor das Wachstum nach dem
+  Grenzbruch abflacht.
+- **Funken = 3 × (Stellen / 3000)⁴** statt `10^(Stellen/1000 − 1)`. So gibt
+  schon der erste Urknall 3 Funken, genug für zwei Knoten.
+- **Beförderungs-Boni wirken auf Level, nicht auf Erfahrung.** Level L braucht
+  2^L Erfahrung, also bringt ×10 Erfahrung nur etwa +3 Level. „Lehrer“ gibt
+  deshalb +10 Level je Bonus, „Gedächtnislos“ +5 Level. Erhalten bleibt ein
+  Anteil der Level: die Hälfte ab dem ersten Urknall, drei Viertel mit dem
+  Knoten „Erinnerung“, 90 % ab 12 Urknalls.
+- **Einsamkeit: 6 statt 3 Ringe.** Mit 3 Ringen wäre 1e3000 vermutlich
+  unerreichbar.
+- **Gedächtnislos** sperrt nur die Beförderungs-Boni (kein zusätzliches
+  Prestige-Limit), damit die Regel einfach bleibt.
+- **Urknall-Herausforderungen und Konstellationen** sind nur bis zur ersten
+  Unendlichkeit nach einem Urknall änderbar bzw. startbar. Die Konstellationen
+  bleiben dadurch eine echte Entscheidung, und eine Herausforderung läuft immer
+  über fast einen ganzen Urknall-Durchlauf.
 
-### Währung: Funken
+### Simulation (Referenz-Strategie, `tools/referenz.py`)
 
-- Gewinn: `Funken = floor(10 ^ ((log10(Punkte) / 1000) − 1))`, also 1 Funke bei
-  1e1000 und 10 bei 1e2000 (Feinschliff per Simulation).
-- Funken werden für den Funken-Baum ausgegeben. Konstellationen kosten keine
-  Funken, sie werden mit Urknall-Meilensteinen freigeschaltet.
+| Durchlauf | Dauer | Funken insgesamt danach |
+|---|---|---|
+| bis 1. Urknall | 8 h 28 | 3 |
+| 2 | ~4 h 45 | 6 |
+| 3 | ~2 h 35 | 12 |
+| 4 | ~2 h 15 | – |
 
-### Urknall-Meilensteine (nach Anzahl Urknalls)
+Der Bot löst den Urknall aus, sobald sich die Funken verdoppeln würden
+(Auto-Urknall-Schwelle ×1), kauft Knoten in Baum-Reihenfolge und belegt
+Konstellationen in fester Reihenfolge (Lehrer, Läufer, Sammler, Schatz, …).
+Urknall-Herausforderungen versucht er nicht.
 
-| Urknalls | Belohnung |
-|---|---|
-| 1 | Automatik-Upgrades bleiben erhalten |
-| 2 | Start mit 100 UP nach jedem Urknall |
-| 3 | 3. Konstellations-Platz |
-| 5 | Herausforderungen bleiben geschafft |
-| 8 | 4. Konstellations-Platz |
-| 12 | 10 % der Beförderungs-Erfahrung bleiben erhalten |
-| 20 | Grenzbruch bleibt gekauft |
+## Offene Ideen
 
-### Konstellationen
-
-Acht dauerhafte Boni, von denen nur so viele aktiv sein können, wie es Plätze
-gibt: 2 zu Beginn, mehr über Meilensteine und den Funken-Baum. Die Belegung
-ist nur direkt nach einem Urknall änderbar, damit sie eine echte
-Entscheidung bleibt.
-
-| Konstellation | Wirkung |
-|---|---|
-| Schmied | Ring-Kosten-Faktor −0,03 |
-| Läufer | Runden/s × (1 + Urknalls) |
-| Sammler | Mult-Zuwachs × Funken^0,5 |
-| Lehrer | Beförderungs-Erfahrung ×10 |
-| Wächter | Herausforderungen zählen doppelt für UP |
-| Dynamo | Generatoren ×1e3 |
-| Ausdauer | Prestige-Dämpfung über der Grenze schwächer (Wurzel → ^0,6) |
-| Schatz | UP ×(1 + log10(Funken + 1)) |
-
-### Funken-Baum (etwa 10 Knoten)
-
-Ein kleiner Baum wie bei den Unendlichkeits-Upgrades, zum Beispiel:
-
-- Funkenflug: Funken ×2
-- Frühstart: Start jedes Urknalls mit Rot und Orange auf Level 50
-- Sternenstaub: +1 Konstellations-Platz
-- Grenzgänger: Grenzbruch-Bonus ^3 → ^3,5
-- Uhrwerk: Auto-Urknall mit Schwelle (Funken-Gewinn ≥ Faktor × Funken)
-- weitere Knoten nach Simulation
-
-### Urknall-Herausforderungen (4)
-
-Durchläufe bis 1e1000 mit Erschwernis, jede mit dauerhafter Belohnung:
-
-1. **Stillstand:** keine Generatoren
-2. **Einsamkeit:** nur 3 Ringe
-3. **Gegenwind:** Exponent ×0,8
-4. **Gedächtnislos:** keine Beförderungs-Boni und kein Prestige-Mult über ×1e100
-
-### Oberfläche
-
-- Neue Ansichten „Urknall“ (Meilensteine, Funken-Baum) und „Sterne“
-  (Konstellationen).
-- Die Reiter-Leiste wird dafür zu breit. Sie bekommt Kurznamen
-  (z. B. „Ringe Bef. Upgr. Gen. Hrsf. Auto Verl. Urkn. Sterne“), sobald sie
-  nicht mehr in die Zeile passt.
-- Kopfzeile: Funken neben UP.
-
-### Schatten nach 4b
-
-Die Referenzkurve wird nach dem Einbau mit `python3 tools/referenz.py` neu
-erzeugt, damit der Schatten auch den Urknall kennt. Der Fortschrittswert
-bekommt dafür einen Funken-Anteil.
-
-### Offene Punkte
-
-- Funken-Formel und Meilenstein-Schwellen per Simulation einstellen
-  (Ziel: erster Urknall etwa 4 h nach dem Grenzbruch, zweiter deutlich schneller).
-- Speicherformat: Version 6 mit Migration.
+- Urknall-Herausforderungen per Simulation prüfen (vor allem „Einsamkeit“).
+- Der Fortschrittswert der Chronik ist innerhalb eines Urknall-Durchlaufs fast
+  flach, weil Rekord und Funken erst am Ende wachsen. Eine Idee: Fortschritt des
+  laufenden Durchlaufs (Stellen im Durchlauf / 3000) als Bruchteil eines
+  Funkens mitzählen.
+- Eine fünfte Stufe, falls gewünscht; die Reiter-Leiste hat Kurznamen und
+  verträgt noch ein bis zwei Ansichten.

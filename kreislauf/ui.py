@@ -22,6 +22,7 @@ from .game import (
     promotion_xp_for,
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
+from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
 from .numbers import NUM_WIDTH, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
 
 AUTOSAVE_SECONDS = 30
@@ -43,6 +44,7 @@ COLORS = {
 }
 
 GLOBAL_HELP = "[Tab] Ansicht  [b] alles kaufen  [A] alle Ascensions  [p] Prestige  [u] Unendlichkeit  [s] speichern  [q] beenden"
+GLOBAL_HELP_K = "[Tab] Ansicht  [b] alles kaufen  [A] Ascensions  [p] Prestige  [u] Unendlichkeit  [k] Urknall  [s] sichern  [q] Ende"
 
 # key, Titel, Hilfezeile
 VIEWS = [
@@ -51,9 +53,16 @@ VIEWS = [
     ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
-    ("automatik", "Automatik", "[1-5]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
+    ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)"),
+    ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
+    ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
 ]
+# Kurznamen, wenn die Reiter-Leiste nicht in die Zeile passt
+VIEW_SHORT = {
+    "ringe": "Ringe", "befoerderung": "Bef.", "upgrades": "Upgr.", "generatoren": "Gen.",
+    "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "sterne": "Sterne",
+}
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
 
@@ -62,7 +71,7 @@ INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
 
 # Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
 WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
-EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G"}
+EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G", "urknall": "U"}
 
 # key, Name, zugehöriges Upgrade
 AUTOMATIONS = [
@@ -71,7 +80,15 @@ AUTOMATIONS = [
     ("prestige", "Auto-Prestige", "auto_prestige"),
     ("promote", "Auto-Beförderung", "auto_promote"),
     ("infinity", "Auto-Unendlichkeit", "auto_infinity"),
+    ("urknall", "Auto-Urknall", "uhrwerk"),
 ]
+
+
+def requirement_name(key: str) -> str:
+    """Name eines Upgrades oder Funken-Knotens."""
+    if key in UPGRADE_BY_KEY:
+        return f"Upgrade „{UPGRADE_BY_KEY[key].name}“"
+    return f"Funken-Knoten „{NODE_BY_KEY[key].name}“"
 
 
 class App:
@@ -169,6 +186,10 @@ class App:
             views.append("automatik")
         if g.has("chronik"):
             views.append("verlauf")
+        if g.urknall_unlocked():
+            views.append("urknall")
+        if g.urknalls > 0:
+            views.append("sterne")
         return views
 
     def switch_view(self, step: int) -> None:
@@ -189,6 +210,8 @@ class App:
             "herausforderungen": len(CHALLENGES),
             "automatik": len(AUTOMATIONS),
             "verlauf": 1,
+            "urknall": len(NODES) + len(U_CHALLENGES),
+            "sterne": len(STARS),
         }[self.view]
 
     # --- Eingabe ----------------------------------------------------------
@@ -204,6 +227,8 @@ class App:
             self._prestige()
         elif key in (ord("u"), ord("U")):
             self._infinity()
+        elif key in (ord("k"), ord("K")):
+            self._urknall()
         elif key in (ord("s"), ord("S")):
             self.save()
             self.flash("Gespeichert")
@@ -382,7 +407,7 @@ class App:
         name, title, upgrade = AUTOMATIONS[self.sel["automatik"]]
         if not g.has(upgrade):
             if self._enter(key) or key in (ord("+"), ord("-")):
-                self.flash(f"{title} braucht das Upgrade „{UPGRADE_BY_KEY[upgrade].name}“")
+                self.flash(f"{title} braucht {requirement_name(upgrade)}")
             return
         if self._enter(key):
             g.auto[name] = not g.auto.get(name)
@@ -400,6 +425,61 @@ class App:
                 idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
                 idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
                 g.auto["infinity_factor"] = INFINITY_FACTORS[idx]
+            elif name == "urknall":
+                cur = g.auto["urknall_factor"]
+                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
+                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
+                g.auto["urknall_factor"] = INFINITY_FACTORS[idx]
+
+    # Urknall
+    def _key_urknall(self, key: int) -> None:
+        g = self.game
+        i = self.sel["urknall"]
+        if key in (ord("x"), ord("X")):
+            if not g.u_challenge:
+                self.flash("Keine Urknall-Herausforderung aktiv")
+            elif self._confirmed("u_abort", "Nochmal [x]: Urknall-Herausforderung abbrechen (der Durchlauf läuft normal weiter)"):
+                g.abort_u_challenge()
+                self.flash("Urknall-Herausforderung abgebrochen")
+            return
+        if not self._enter(key):
+            return
+        if i < len(NODES):
+            n = NODES[i]
+            if n.key in g.nodes:
+                self.flash(f"{n.name} ist schon gekauft")
+            elif not all(r in g.nodes for r in n.requires):
+                self.flash(f"{n.name} braucht zuerst: " + ", ".join(NODE_BY_KEY[r].name for r in n.requires))
+            elif not g.buy_node(n.key):
+                self.flash(f"Nicht genug Funken ({plain(n.cost)} benötigt)")
+            else:
+                self.flash(f"{n.name} gekauft!")
+            return
+        c = U_CHALLENGES[i - len(NODES)]
+        if g.u_challenge:
+            self.flash("Es läuft schon eine Urknall-Herausforderung – [x] bricht sie ab")
+        elif not g.stars_editable():
+            self.flash("Urknall-Herausforderungen nur bis zur ersten Unendlichkeit nach einem Urknall")
+        elif self._confirmed("u_challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
+            g.start_u_challenge(c.key)
+            self.flash(f"„{c.name}“ läuft: Erreiche {plain(URKNALL_MIN)} Punkte und löse den Urknall aus")
+
+    # Sterne
+    def _key_sterne(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["sterne"] = i
+            return
+        if not self._enter(key):
+            return
+        st = STARS[self.sel["sterne"]]
+        if not g.stars_editable():
+            self.flash("Konstellationen sind bis zum nächsten Urknall festgelegt")
+        elif st.key not in g.stars and len(g.stars) >= g.slots():
+            self.flash(f"Alle {g.slots()} Plätze belegt – erst eine andere Konstellation abwählen")
+        else:
+            g.toggle_star(st.key)
 
     # Globale Aktionen
     def _prestige(self) -> None:
@@ -430,6 +510,24 @@ class App:
         self.save()
         extra = f" Herausforderung „{CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
         self.flash(f"∞ Unendlichkeit! +{plain(gain)} UP.{extra}", 6)
+
+    def _urknall(self) -> None:
+        g = self.game
+        if not g.can_urknall():
+            if g.broken():
+                self.flash(f"Urknall erst ab {plain(URKNALL_MIN)} Punkten")
+            else:
+                self.flash("Urknall erst nach dem Grenzbruch")
+            return
+        if not self._confirmed("urknall", "Nochmal [k]: URKNALL (setzt auch UP, Upgrades und Beförderungen zurück)"):
+            return
+        challenge = g.u_challenge
+        gain = g.urknall()
+        self.sel["ringe"] = 0
+        self.view = "sterne" if "sterne" in self.visible_views() else self.view
+        self.save()
+        extra = f" „{U_CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
+        self.flash(f"✦ URKNALL! +{plain(gain)} Funken. Wähle jetzt deine Konstellationen.{extra}", 8)
 
     # --- Zeichnen -----------------------------------------------------------
     def put(self, y: int, x: int, text: str, attr: int = 0) -> int:
@@ -468,13 +566,20 @@ class App:
 
         # Zeile 1: Ansichten
         x = 1
-        for v in self.visible_views():
+        views = self.visible_views()
+        titles = VIEW_TITLES
+        if sum(len(VIEW_TITLES[v]) + 3 for v in views) > w - 2:
+            titles = VIEW_SHORT
+        for v in views:
             attr = bold | curses.A_REVERSE if v == self.view else dim
-            x = self.put(1, x, f" {VIEW_TITLES[v]} ", attr) + 1
+            x = self.put(1, x, f" {titles[v]} ", attr) + 1
 
         # Zeile 2: Prestige / Unendlichkeit
         x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent())}   ")
-        if g.can_infinity() and not g.broken():
+        if g.can_urknall():
+            x = self.put(2, x, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold)
+            self.put(2, x + 3, f"[k] URKNALL → +{fmt(g.funken_gain())} Funken", self.color("warn") | bold | curses.A_REVERSE)
+        elif g.can_infinity() and not g.broken():
             self.put(2, x, f"[u] UNENDLICHKEIT → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
         elif g.score >= PRESTIGE_MIN:
             m, e = g.prestige_gain()
@@ -490,14 +595,20 @@ class App:
 
         # Zeile 3: Statistik
         # Feste Breiten; was später freigeschaltet wird, steht am Ende.
-        parts = [f"Durchlauf: {fmt_time(g.run_time)}", f"Prestiges: {g.prestiges:>7}", f"Beförderungen: {g.promotions:>6}"]
-        if g.infinity_unlocked():
-            parts += [f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}"]
+        if g.urknall_unlocked():
+            parts = [f"Lauf: {fmt_time(g.run_time)}", f"Prestige: {g.prestiges:>7}", f"Bef.: {g.promotions:>6}",
+                     f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}", f"Funken: {fmt(g.funken)}"]
+        else:
+            parts = [f"Durchlauf: {fmt_time(g.run_time)}", f"Prestiges: {g.prestiges:>7}", f"Beförderungen: {g.promotions:>6}"]
+            if g.infinity_unlocked():
+                parts += [f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}"]
         x = self.put(3, 1, "  ".join(parts), dim)
-        if g.challenge:
-            self.put(3, x + 3, f"⚑ {CHALLENGE_BY_KEY[g.challenge].name}", self.color("warn") | bold)
+        flags = [CHALLENGE_BY_KEY[c].name for c in (g.challenge,) if c]
+        flags += [U_CHALLENGE_BY_KEY[c].name for c in (g.u_challenge,) if c]
+        if flags:
+            self.put(3, x + 2, "⚑ " + " + ".join(flags), self.color("warn") | bold)
         elif self.view != "befoerderung" and any(g.can_promote(k) for k, _, _ in PROMOTIONS):
-            self.put(3, x + 3, "★ Beförderung möglich", self.color("ok") | bold)
+            self.put(3, x + 2, "★ Beförderung" if g.urknall_unlocked() else "★ Beförderung möglich", self.color("ok") | bold)
         self.put(4, 0, "─" * (w - 1), dim)
 
         getattr(self, "draw_" + self.view)(TOP, h - 4)
@@ -507,7 +618,7 @@ class App:
         if self.message and time.monotonic() < self.message_until:
             self.put(h - 3, 1, self.message, self.color("warn"))
         self.put(h - 2, 1, VIEW_HELP[self.view], dim)
-        self.put(h - 1, 1, GLOBAL_HELP, dim)
+        self.put(h - 1, 1, GLOBAL_HELP_K if g.urknall_unlocked() else GLOBAL_HELP, dim)
         scr.refresh()
 
     # --- Verlauf ------------------------------------------------------------
@@ -799,7 +910,7 @@ class App:
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{i + 1} {title:<20}", curses.A_BOLD if sel else 0)
             if not g.has(upgrade):
-                self.put(y, x, f"gesperrt – Upgrade „{UPGRADE_BY_KEY[upgrade].name}“", dim)
+                self.put(y, x, f"gesperrt – {requirement_name(upgrade)}", dim)
                 y += 1
                 continue
             on = bool(g.auto.get(name))
@@ -813,6 +924,76 @@ class App:
                     self.put(y, x + 2, f"wenn UP-Gewinn ≥ ×{fmt(g.auto['infinity_factor'])} × aktuelle UP   [+/-]")
                 else:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
+            elif name == "urknall":
+                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Funken insgesamt   [+/-]")
+            y += 1
+
+    def draw_urknall(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        if g.can_urknall():
+            self.put(y, 1, f"[k] Urknall jetzt → +{fmt(g.funken_gain())} Funken", self.color("warn") | bold)
+        else:
+            self.put(y, 1, f"Urknall ab {plain(URKNALL_MIN)} Punkten nach dem Grenzbruch", dim)
+        self.put(y + 1, 1, f"Urknalls: {g.urknalls:>4}   Funken: {fmt(g.funken)}   insgesamt: {fmt(g.funken_total)}", dim)
+        # Alle Zeilen der Ansicht; ausgewählt werden nur Knoten und Herausforderungen
+        rows: list[tuple[str, object]] = [("head", "Meilensteine (nach Anzahl Urknalls)")]
+        rows += [("ms", m) for m in MILESTONES]
+        rows += [("head", "Funken-Baum")]
+        rows += [("node", n) for n in NODES]
+        hint = "starten bis zur ersten Unendlichkeit nach einem Urknall"
+        rows += [("head", f"Urknall-Herausforderungen (bis {plain(URKNALL_MIN)}, {hint})")]
+        rows += [("uch", c) for c in U_CHALLENGES]
+        selectable = [i for i, (kind, _) in enumerate(rows) if kind in ("node", "uch")]
+        sel_row = selectable[self.sel["urknall"]]
+        top = y + 3
+        height = max(1, bottom - top)
+        first = max(0, min(sel_row - height // 2, len(rows) - height))
+        for i, (kind, item) in enumerate(rows[first:first + height], start=first):
+            yy = top + i - first
+            if kind == "head":
+                self.put(yy, 1, item, bold)
+            elif kind == "ms":
+                done = g.urknalls >= item.urknalls
+                self.put(yy, 3, f"{'✔' if done else ' '} {item.urknalls:>3}  {item.text}", self.color("ok") if done else dim)
+            elif kind == "node":
+                sel = i == sel_row
+                x = self.cursor(yy, sel)
+                owned = item.key in g.nodes
+                ready = all(r in g.nodes for r in item.requires)
+                mark = "✔" if owned else ("·" if ready else "✕")
+                attr = self.color("ok") if owned else (bold if sel else (0 if ready else dim))
+                cost = "gekauft" if owned else f"{plain(item.cost):>3} Funken"
+                x = self.put(yy, x, f"{mark} {item.name:<16} {cost:<11}  {item.desc}", attr)
+                if not owned and not ready:
+                    self.put(yy, x + 2, "braucht " + ", ".join(NODE_BY_KEY[r].name for r in item.requires), dim)
+            else:
+                sel = i == sel_row
+                x = self.cursor(yy, sel)
+                done = g.u_done(item.key)
+                running = g.u_challenge == item.key
+                mark = "▶" if running else ("✔" if done else " ")
+                attr = self.color("warn") | bold if running else (self.color("ok") if done else (bold if sel else 0))
+                self.put(yy, x, f"{mark} {item.name:<16} {item.handicap:<31} Belohnung: {item.reward}", attr)
+
+    def draw_sterne(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        self.put(y, 1, f"Plätze: {len(g.stars)}/{g.slots()}", bold)
+        if g.stars_editable():
+            self.put(y, 16, "änderbar bis zur ersten Unendlichkeit nach dem Urknall", self.color("ok"))
+        else:
+            self.put(y, 16, "festgelegt bis zum nächsten Urknall", dim)
+        y += 2
+        for i, st in enumerate(STARS):
+            if y >= bottom:
+                break
+            sel = i == self.sel["sterne"]
+            x = self.cursor(y, sel)
+            on = st.key in g.stars
+            x = self.put(y, x, f"{i + 1} ", bold if sel else 0)
+            x = self.put(y, x, "[✦]" if on else "[ ]", self.color("warn") | bold if on else dim)
+            self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
             y += 1
 
     def bar(self, progress: float, speed: float, width: int) -> str:
