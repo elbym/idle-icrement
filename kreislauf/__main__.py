@@ -9,7 +9,7 @@ import sys
 import time
 
 from .game import Game, default_save_path
-from .numbers import fmt, fmt_time
+from .numbers import fmt_exp, plain, plain_time
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,11 +35,11 @@ def main(argv: list[str] | None = None) -> int:
         if away > 10:
             infs, up = game.infinities, game.up
             gained = game.catch_up(away)
-            message = f"Willkommen zurück! {fmt_time(away)} offline"
+            message = f"Willkommen zurück! {plain_time(away)} offline"
             if game.infinities > infs:
-                message += f" → {game.infinities - infs}× Unendlichkeit, +{fmt(game.up - up)} UP"
+                message += f" → {game.infinities - infs}× Unendlichkeit, +{plain(game.up - up)} UP"
             else:
-                message += f" → +{fmt(gained)} Punkte"
+                message += f" → +{plain(gained)} Punkte"
     else:
         game = Game()
         message = "Willkommen! Kaufe Level für Rot mit [1] oder [Enter]."
@@ -47,16 +47,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.status:
         game.save(args.save)
         print(message)
-        print(f"Punkte: {fmt(game.score)}  (+{fmt(game.income_per_second())}/s)")
-        print(f"Prestige: ×{fmt(game.p_mult)} ^{game.p_exp:.4f}  ({game.prestiges}×)")
+        print(f"Punkte: {plain(game.score)}  (+{plain(game.income_per_second())}/s)")
+        print(f"Prestige: ×{plain(game.p_mult)} ^{fmt_exp(game.p_exp)}  ({game.prestiges}×)")
         if game.infinity_unlocked():
-            print(f"Unendlichkeiten: {game.infinities}  UP: {fmt(game.up)}")
+            print(f"Unendlichkeiten: {game.infinities}  UP: {plain(game.up)}")
         return 0
 
     from .ui import run  # curses erst importieren, wenn wirklich gebraucht
 
     run(game, args.save, args.fps, message)
-    print(f"Gespeichert in {args.save}. Punkte: {fmt(game.score)}")
+    print(f"Gespeichert in {args.save}. Punkte: {plain(game.score)}")
     return 0
 
 

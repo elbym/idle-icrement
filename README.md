@@ -25,6 +25,25 @@ Optionen:
 | `--status` | Offline-Fortschritt verrechnen, Stand ausgeben, ohne Oberfläche beenden |
 | `--reset` | Spielstand löschen und neu beginnen |
 
+## Zahlendarstellung
+
+Damit beim Hochzählen nichts springt oder flackert, hat jede Zahl auf dem Bildschirm
+eine feste Breite von 11 Zeichen, und jede Stelle steht immer in derselben Spalte:
+
+```
+  1,000
+  0,100
+ 17,800
+999,999
+  1,000e  3
+  9,575e 47
+  1,798e308
+```
+
+3 Stellen vor dem Komma, 3 danach, ab 1000 die e-Schreibweise mit einem fest
+reservierten Exponentenfeld. Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
+Plätzen. In Meldungstexten werden Zahlen kompakt geschrieben (`9,575e47`).
+
 ## Steuerung
 
 | Taste | Aktion |

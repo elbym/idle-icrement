@@ -6,7 +6,7 @@ import json
 
 from kreislauf.game import PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
 from kreislauf.infinity import INF_LIMIT
-from kreislauf.numbers import D, fmt
+from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, plain
 
 
 class RingTests(unittest.TestCase):
@@ -164,13 +164,42 @@ class PromotionTests(unittest.TestCase):
 class NumberTests(unittest.TestCase):
     def test_beyond_float(self):
         x = D("1e500") * D("1e500")
-        self.assertEqual(fmt(x), "1.00e1000")
+        self.assertEqual(fmt(x), "  1,000e1000")
 
-    def test_fmt(self):
-        self.assertEqual(fmt(D("12.5")), "12.50")
-        self.assertEqual(fmt(D(37)), "37")
-        self.assertEqual(fmt(D(123456)), "123456")
-        self.assertEqual(fmt(D("9.999e9")), "1.00e10")
+    def test_fmt_examples(self):
+        self.assertEqual(fmt(D(1)), "  1,000    ")
+        self.assertEqual(fmt(D("0.1")), "  0,100    ")
+        self.assertEqual(fmt(D("17.8")), " 17,800    ")
+        self.assertEqual(fmt(D("9.575e47")), "  9,575e 47")
+        self.assertEqual(fmt(D(123456)), "  1,235e  5")
+        self.assertEqual(fmt(D("9.9996e9")), "  1,000e 10")
+        self.assertEqual(fmt(D("999.9996")), "  1,000e  3")
+        self.assertEqual(fmt(1.5), "  1,500    ")
+
+    def test_fixed_width_everywhere(self):
+        """Jede Stelle steht immer in derselben Spalte (kein Springen)."""
+        values = [D(0), D("0.0004"), D("0.1"), D(1), D("9.9999"), D(10), D("17.8"), D("999.999"),
+                  D("999.9996"), D(1000), D(123456), D("9.575e47"), D("9.9999e99"), D("1.797e308")]
+        values += [D(2) ** k for k in range(0, 1000, 7)]
+        for v in values:
+            text = fmt(v)
+            self.assertEqual(len(text), NUM_WIDTH, repr(text))
+            self.assertEqual(text[3], ",", repr(text))
+            self.assertIn(text[7], " e", repr(text))
+
+    def test_fmt_int_and_time(self):
+        for n in (0, 7, 999, 1234567, 10**7, 2**60):
+            text = fmt_int(n)
+            self.assertEqual(len(text), NUM_WIDTH, repr(text))
+        self.assertEqual(fmt_int(42), "     42    ")
+        for t in (0, 5, 65, 3599, 3600, 86400 * 3, 3600 * 9999):
+            self.assertEqual(len(fmt_time(t)), NUM_WIDTH)
+        self.assertEqual(fmt_time(3725), "    1:02:05")
+
+    def test_plain(self):
+        self.assertEqual(plain(D("9.575e47")), "9,575e47")
+        self.assertEqual(plain(D(37)), "37")
+        self.assertEqual(plain(D("17.8")), "17,800")
 
 
 class SaveTests(unittest.TestCase):

@@ -20,7 +20,7 @@ from .game import (
     promotion_xp_for,
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, UPGRADE_BY_KEY, UPGRADES
-from .numbers import fmt, fmt_int, fmt_time, log10
+from .numbers import NUM_WIDTH, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
 
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
@@ -126,7 +126,7 @@ class App:
             last = now
             if self.game.infinities > before[0]:
                 n = self.game.infinities - before[0]
-                self.flash(f"∞ Unendlichkeit erreicht ({n}×)! Jetzt {fmt(self.game.up)} UP", 6)
+                self.flash(f"∞ Unendlichkeit erreicht ({n}×)! Jetzt {plain(self.game.up)} UP", 6)
             if now - last_save >= AUTOSAVE_SECONDS:
                 self.save()
                 last_save = now
@@ -163,7 +163,7 @@ class App:
     def switch_view(self, step: int) -> None:
         views = self.visible_views()
         if len(views) == 1:
-            self.flash(f"Weitere Ansichten gibt es ab Prestige-Mult ×{fmt(PROMOTION_MIN)}")
+            self.flash(f"Weitere Ansichten gibt es ab Prestige-Mult ×{plain(PROMOTION_MIN)}")
             return
         i = views.index(self.view) if self.view in views else 0
         self.view = views[(i + step) % len(views)]
@@ -260,7 +260,7 @@ class App:
         if r.at_cap:
             self.flash(f"{r.name} ist am Limit – [a] für Ascension")
         else:
-            self.flash(f"Nicht genug Punkte ({fmt(r.cost)} benötigt)")
+            self.flash(f"Nicht genug Punkte ({plain(r.cost)} benötigt)")
 
     # Beförderung
     def _key_befoerderung(self, key: int) -> None:
@@ -278,9 +278,9 @@ class App:
             if not g.promotion_allowed():
                 self.flash("In dieser Herausforderung sind Beförderungen gesperrt")
             elif gain == 0:
-                self.flash(f"Beförderung erst ab Prestige-Mult ×{fmt(PROMOTION_MIN)}")
+                self.flash(f"Beförderung erst ab Prestige-Mult ×{plain(PROMOTION_MIN)}")
             else:
-                self.flash(f"+{fmt_int(gain)} Erfahrung reicht noch nicht für das nächste Level von {name}")
+                self.flash(f"+{plain_int(gain)} Erfahrung reicht noch nicht für das nächste Level von {name}")
             return
         if not self._confirmed("promote:" + key, f"Nochmal [Enter]: Beförderung für {name} (setzt Ringe und Prestige zurück)"):
             return
@@ -302,7 +302,7 @@ class App:
             names = ", ".join(UPGRADE_BY_KEY[r].name for r in u.requires)
             self.flash(f"{u.name} braucht zuerst: {names}")
         elif not g.buy_upgrade(u.key):
-            self.flash(f"Nicht genug UP ({fmt(u.cost)} benötigt)")
+            self.flash(f"Nicht genug UP ({plain(u.cost)} benötigt)")
         else:
             self.flash(f"{u.name} gekauft!")
 
@@ -315,7 +315,7 @@ class App:
         elif self._enter(key):
             gen = g.gens[self.sel["generatoren"]]
             if not g.buy_generator(gen.index):
-                self.flash(f"Nicht genug UP ({fmt(gen.cost)} benötigt)")
+                self.flash(f"Nicht genug UP ({plain(gen.cost)} benötigt)")
         elif key == ord("m"):
             n = 0
             while g.buy_generator(self.sel["generatoren"]):
@@ -335,7 +335,7 @@ class App:
             elif self._confirmed("challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
                 g.start_challenge(c.key)
                 self.sel["ringe"] = 0
-                self.flash(f"Herausforderung „{c.name}“ läuft: Erreiche {fmt(INF_LIMIT)} Punkte")
+                self.flash(f"Herausforderung „{c.name}“ läuft: Erreiche {plain(INF_LIMIT)} Punkte")
         elif key in (ord("x"), ord("X")):
             if not g.challenge:
                 self.flash("Keine Herausforderung aktiv")
@@ -372,7 +372,7 @@ class App:
         g = self.game
         if not g.can_prestige():
             if g.score < PRESTIGE_MIN:
-                self.flash(f"Prestige erst ab {fmt(PRESTIGE_MIN)} Punkten")
+                self.flash(f"Prestige erst ab {plain(PRESTIGE_MIN)} Punkten")
             else:
                 self.flash("Prestige würde dir gerade nichts bringen")
             return
@@ -381,12 +381,12 @@ class App:
         g.prestige()
         self.sel["ringe"] = 0
         self.save()
-        self.flash(f"Prestige! Jetzt ×{fmt(g.p_mult)} ^{g.p_exp:.4f}")
+        self.flash(f"Prestige! Jetzt ×{plain(g.p_mult)} ^{fmt_exp(g.p_exp)}")
 
     def _infinity(self) -> None:
         g = self.game
         if not g.can_infinity():
-            self.flash(f"Unendlichkeit erst bei {fmt(INF_LIMIT)} Punkten")
+            self.flash(f"Unendlichkeit erst bei {plain(INF_LIMIT)} Punkten")
             return
         if not self._confirmed("infinity", "Nochmal [u]: Unendlichkeit auslösen (setzt Ringe und Prestige zurück)"):
             return
@@ -395,7 +395,7 @@ class App:
         self.sel["ringe"] = 0
         self.save()
         extra = f" Herausforderung „{CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
-        self.flash(f"∞ Unendlichkeit! +{fmt(gain)} UP.{extra}", 6)
+        self.flash(f"∞ Unendlichkeit! +{plain(gain)} UP.{extra}", 6)
 
     # --- Zeichnen -----------------------------------------------------------
     def put(self, y: int, x: int, text: str, attr: int = 0) -> int:
@@ -421,9 +421,10 @@ class App:
         # Zeile 0: Titel und Punkte
         self.put(0, 1, "KREISLAUF IDLE", bold)
         if g.can_infinity():
-            score = f"Punkte: {fmt(g.score)}  (Grenze erreicht)"
+            rate = f"{'(Grenze erreicht)':<{NUM_WIDTH + 4}}"
         else:
-            score = f"Punkte: {fmt(g.score)}  (+{fmt(g.income_per_second())}/s)"
+            rate = f"(+{fmt(g.income_per_second())}/s)"
+        score = f"Punkte: {fmt(g.score)}  {rate}"
         self.put(0, max(18, w - len(score) - 2), score, bold)
 
         # Zeile 1: Ansichten
@@ -433,24 +434,24 @@ class App:
             x = self.put(1, x, f" {VIEW_TITLES[v]} ", attr) + 1
 
         # Zeile 2: Prestige / Unendlichkeit
-        x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)}  ^{g.exponent():.4f}   ")
+        x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent())}   ")
         if g.can_infinity():
             self.put(2, x, f"[u] UNENDLICHKEIT → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
         elif g.score >= PRESTIGE_MIN:
             m, e = g.prestige_gain()
             attr = self.color("ok") | bold if g.can_prestige() else dim
-            self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{e + g.modifiers().exp_add:.4f}", attr)
+            self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + g.modifiers().exp_add)}", attr)
         else:
             pct = 0.0
             if g.score > 1:
                 pct = max(0.0, float(log10(g.score)) / float(log10(PRESTIGE_MIN))) * 100
-            self.put(2, x, f"Prestige ab {fmt(PRESTIGE_MIN)} ({pct:.0f}%)", dim)
+            self.put(2, x, f"Prestige ab {plain(PRESTIGE_MIN)}: {pct:3.0f} %", dim)
 
         # Zeile 3: Statistik
-        parts = [f"Prestiges: {g.prestiges}", f"Beförderungen: {g.promotions}"]
+        # Feste Breiten; was später freigeschaltet wird, steht am Ende.
+        parts = [f"Durchlauf: {fmt_time(g.run_time)}", f"Prestiges: {g.prestiges:>7}", f"Beförderungen: {g.promotions:>6}"]
         if g.infinity_unlocked():
-            parts += [f"∞: {g.infinities}", f"UP: {fmt(g.up)}"]
-        parts.append(f"Durchlauf: {fmt_time(g.run_time)}")
+            parts += [f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}"]
         x = self.put(3, 1, "  ".join(parts), dim)
         if g.challenge:
             self.put(3, x + 3, f"⚑ {CHALLENGE_BY_KEY[g.challenge].name}", self.color("warn") | bold)
@@ -483,7 +484,16 @@ class App:
         w = self.scr.getmaxyx()[1]
         dim = curses.A_DIM
         mods = g.modifiers()
-        bar_w = max(6, min(24, w - 96))
+        bar_w = max(6, min(20, w - 96))
+        nw = NUM_WIDTH
+        # Spaltenüberschrift mit denselben Breiten wie die Zeilen
+        head = (
+            f"   {'Ring':<10} {'Level':>9} {'Asc':>3} {'Runde':<{bar_w + 2}}"
+            f" {'Runden/s':>{nw - 4}}{'':4} {'Mult':>{nw - 4}}{'':4} {'Zuwachs':>{nw - 4}}{'':4}"
+            f" {'★':>3} {'nächst.':>7} {'Kosten':>{nw - 4}}"
+        )
+        self.put(y, 1, head, dim)
+        y += 1
         for r in g.rings:
             if y >= bottom:
                 break
@@ -498,16 +508,16 @@ class App:
             col = self.color(r.color)
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{(r.index + 1) % 10} {r.name:<8}", col | curses.A_BOLD if sel else col)
-            x = self.put(y, x, f" Lv {r.level:>3}/{r.cap:<3} A{r.asc:<2} ")
+            x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
             speed = g.ring_speed(r, mods)
             x = self.put(y, x, self.bar(r.progress, speed, bar_w), col)
-            x = self.put(y, x, f" {self.fmt_speed(speed):>8}/s  ×{fmt(r.mult):<9} +{fmt(g.ring_gain(r, mods)):<8} ")
-            x = self.put(y, x, f"★{r.milestones:<2}→{r.next_milestone:<4} ", self.color("warn") if r.milestones else dim)
+            x = self.put(y, x, f" {fmt(speed)} {fmt(r.mult)} {fmt(g.ring_gain(r, mods))}")
+            x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
             if r.at_cap:
-                self.put(y, x, "[a] ASCENSION", self.color("warn") | curses.A_BOLD)
+                self.put(y, x, f"{'[a] ASCEND':<{nw}}", self.color("warn") | curses.A_BOLD)
             else:
                 afford = g.score >= r.cost
-                self.put(y, x, f"Kosten {fmt(r.cost)}", self.color("ok") if afford else dim)
+                self.put(y, x, fmt(r.cost), self.color("ok") if afford else dim)
             y += 1
 
     def draw_befoerderung(self, y: int, bottom: int) -> None:
@@ -519,9 +529,9 @@ class App:
         if not g.promotion_allowed():
             self.put(y, 1, "Beförderungen sind in dieser Herausforderung gesperrt.", self.color("warn"))
         elif gain:
-            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)}  →  +{fmt_int(gain)} Erfahrung   (setzt Ringe, Punkte und Prestige zurück)", self.color("ok"))
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  +{fmt_int(gain)} Erfahrung   (setzt Ringe, Punkte und Prestige zurück)", self.color("ok"))
         else:
-            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)}  (Erfahrung erst ab ×{fmt(PROMOTION_MIN)})", dim)
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  Erfahrung erst ab ×{plain(PROMOTION_MIN)}", dim)
         y += 2
         levels = g.promo_levels()
         effects = promotion_effects(levels)
@@ -530,19 +540,19 @@ class App:
             lv_now, lv_after = g.promotion_preview(key)
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{i + 1} {name:<15}", bold if sel else 0)
-            x = self.put(y, x, f"Lv {lv_now:>3}   Erfahrung {fmt_int(g.promo_xp[key]):>8}/{fmt_int(promotion_xp_for(lv_now + 1)):<8}   ")
-            start = x
-            x = self.put(y, x, f"×{effects[key]:.2f}", bold)
+            x = self.put(y, x, f"Lv {lv_now:>4}   Erfahrung {fmt_int(g.promo_xp[key])} / {fmt_int(promotion_xp_for(lv_now + 1))}  ")
+            x = self.put(y, x, f"×{fmt(effects[key])}", bold)
             if lv_after > lv_now:
                 after = promotion_effects({**levels, key: lv_after})[key]
-                x = self.put(y, x, f" → ×{after:.2f} (Lv {lv_after})", self.color("ok") | bold)
-            self.put(y, max(x + 2, start + 30), desc, dim)
+                self.put(y, x, f" → ×{fmt(after)} Lv {lv_after:>4}", self.color("ok") | bold)
+            self.put(y + 1, 7, desc, dim)
+            y += 1
             y += 1
 
     def draw_upgrades(self, y: int, bottom: int) -> None:
         g = self.game
         dim = curses.A_DIM
-        self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP   (+{fmt(g.up_gain())} pro Unendlichkeit)", curses.A_BOLD)
+        self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP    pro Unendlichkeit: +{fmt(g.up_gain())} UP", curses.A_BOLD)
         y += 2
         first, n = self.scroll(y, bottom, len(UPGRADES))
         for i in range(first, first + n):
@@ -550,13 +560,13 @@ class App:
             sel = i == self.sel["upgrades"]
             x = self.cursor(y, sel)
             if u.key in g.upgrades:
-                x = self.put(y, x, f"✔ {u.name:<20} {'gekauft':>8}  ", self.color("ok"))
+                x = self.put(y, x, f"✔ {u.name:<20} {'gekauft':<{NUM_WIDTH + 3}}  ", self.color("ok"))
             elif all(r in g.upgrades for r in u.requires):
                 attr = self.color("ok") | curses.A_BOLD if g.up >= u.cost else 0
-                x = self.put(y, x, f"  {u.name:<20} {fmt(u.cost) + ' UP':>8}  ", attr)
+                x = self.put(y, x, f"  {u.name:<20} {fmt(u.cost)} UP  ", attr)
             else:
                 needs = ", ".join(UPGRADE_BY_KEY[r].name for r in u.requires if r not in g.upgrades)
-                x = self.put(y, x, f"· {u.name:<20} {fmt(u.cost) + ' UP':>8}  ", dim)
+                x = self.put(y, x, f"· {u.name:<20} {fmt(u.cost)} UP  ", dim)
                 self.put(y, x, f"(braucht {needs})", dim)
                 y += 1
                 continue
@@ -566,19 +576,19 @@ class App:
     def draw_generatoren(self, y: int, bottom: int) -> None:
         g = self.game
         dim = curses.A_DIM
-        self.put(y, 1, f"Energie: {fmt(g.energy)}  (+{fmt(g.energy_per_second())}/s)", curses.A_BOLD)
-        self.put(y + 1, 1, f"→ Mult-Zuwachs aller Ringe ×{fmt(g.energy_effect())}   ·   UP: {fmt(g.up)}", self.color("ok"))
+        self.put(y, 1, f"Energie: {fmt(g.energy)} (+{fmt(g.energy_per_second())}/s)", curses.A_BOLD)
+        self.put(y + 1, 1, f"→ Mult-Zuwachs aller Ringe ×{fmt(g.energy_effect())}    UP: {fmt(g.up)}", self.color("ok"))
         self.put(y + 2, 1, "Generator 1 erzeugt Energie, jeder weitere Generator erzeugt den vorherigen. Jeder Kauf verdoppelt die Leistung.", dim)
         y += 4
         for i, gen in enumerate(g.gens):
             sel = i == self.sel["generatoren"]
             if i == 0:
-                prod = f"{fmt(g.energy_per_second())} Energie/s"
+                prod = f"{fmt(g.energy_per_second())} {'Energie':<11}/s"
             else:
-                prod = f"{fmt(gen.amount * gen.mult)} {g.gens[i - 1].name}/s"
+                prod = f"{fmt(gen.amount * gen.mult)} {g.gens[i - 1].name:<11}/s"
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{i + 1} {gen.name:<12}", curses.A_BOLD if sel else 0)
-            x = self.put(y, x, f" Anzahl {fmt(gen.amount):>9}  gekauft {gen.bought:>3}  ×{fmt(gen.mult):<8} {prod:<26} ")
+            x = self.put(y, x, f" Anzahl {fmt(gen.amount)} gekauft {gen.bought:>4} ×{fmt(gen.mult)} {prod}  ")
             self.put(y, x, f"Kosten {fmt(gen.cost)} UP", self.color("ok") if g.up >= gen.cost else dim)
             y += 1
 
@@ -586,7 +596,7 @@ class App:
         g = self.game
         dim = curses.A_DIM
         done = len(g.challenges_done)
-        self.put(y, 1, f"Ziel: {fmt(INF_LIMIT)} Punkte unter Erschwernis.  Jede geschaffte Herausforderung: +1 UP pro Unendlichkeit ({done}/{len(CHALLENGES)})", curses.A_BOLD)
+        self.put(y, 1, f"Ziel: {plain(INF_LIMIT)} Punkte unter Erschwernis.  Jede geschaffte Herausforderung: +1 UP pro Unendlichkeit ({done}/{len(CHALLENGES)})", curses.A_BOLD)
         y += 2
         for i, c in enumerate(CHALLENGES):
             sel = i == self.sel["herausforderungen"]
@@ -619,14 +629,10 @@ class App:
             on = bool(g.auto.get(name))
             x = self.put(y, x, "[AN] " if on else "[AUS]", self.color("ok") | curses.A_BOLD if on else dim)
             if name == "prestige":
-                self.put(y, x + 2, f"wenn neuer Prestige-Mult ≥ ×{fmt_factor(g.auto['prestige_factor'])} des aktuellen   [+/-]")
+                self.put(y, x + 2, f"wenn neuer Prestige-Mult ≥ ×{fmt(g.auto['prestige_factor'])} × aktueller   [+/-]")
             elif name == "promote":
-                self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']} Level gewinnt   [+/-]")
+                self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>2} Level gewinnt   [+/-]")
             y += 1
-
-    @staticmethod
-    def fmt_speed(speed: float) -> str:
-        return f"{speed:.2f}" if speed < 1e6 else f"{speed:.2e}"
 
     def bar(self, progress: float, speed: float, width: int) -> str:
         # Bei mehr als einer Runde pro Bild ist der Fortschritt nicht sichtbar
@@ -634,12 +640,6 @@ class App:
             return "[" + "≡" * width + "]"
         filled = int(progress * width)
         return "[" + "█" * filled + "░" * (width - filled) + "]"
-
-
-def fmt_factor(f: float) -> str:
-    if f >= 1000:
-        return f"{f:.0e}".replace("e+0", "e").replace("e+", "e")
-    return f"{f:g}".replace(".", ",")
 
 
 def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
