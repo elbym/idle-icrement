@@ -46,6 +46,13 @@ def fmt(x: Decimal, digits: int = 2) -> str:
     return f"{m:.{digits}f}e{exp}"
 
 
+def fmt_int(x: int | Decimal) -> str:
+    """Ganze Zahlen ohne Nachkommastellen, große in e-Schreibweise."""
+    if x < 1_000_000:
+        return str(int(x))
+    return fmt(D(x))
+
+
 def fmt_time(seconds: float) -> str:
     s = int(seconds)
     d, s = divmod(s, 86400)

@@ -5,9 +5,15 @@ Kern-Mechanik:
     Multiplikator des Rings.
   * Punkte pro Runde = (Produkt aller Ring-Mults * Prestige-Mult) ^ Exponent
   * Level kaufen macht einen Ring schneller.
+  * Meilensteine: Je mehr Level eines Rings im Durchlauf gekauft wurden,
+    desto schneller dreht er (×1,5 pro Meilenstein).
   * Ascension: Bei Level-Obergrenze zurück auf Level 5, dafür steigt der
     Mult-Zuwachs pro Runde stark.
   * Prestige: Setzt Punkte und Ringe zurück, gibt dauerhaft Mult + Exponent.
+  * Beförderung: Setzt zusätzlich Prestige zurück, gibt Erfahrung für einen
+    von vier dauerhaften Boni.
+
+Alle Boni, die Ringe beeinflussen, werden in ``Game.modifiers()`` gesammelt.
 """
 
 from __future__ import annotations
@@ -17,9 +23,9 @@ import os
 import time
 from dataclasses import dataclass, field
 
-from .numbers import D, ONE, ZERO, log10
+from .numbers import D, ONE, ZERO, floor, log10
 
-SAVE_VERSION = 1
+SAVE_VERSION = 2
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -41,14 +47,72 @@ BASE_CAP = 100           # Level-Obergrenze vor der ersten Ascension
 CAP_PER_ASC = 10         # +10 Level-Obergrenze pro Ascension
 COST_RATIO_PER_ASC = D("0.1")
 BASE_MULT_GAIN = D("0.05")
-ASC_POWER = D(10)
+ASC_POWER = 10.0
+
+# Meilensteine: gekaufte Level eines Rings im aktuellen Prestige-Durchlauf
+# (zählen über Ascensions hinweg). 25, 50, dann alle 100.
+MILESTONE_FIRST = (25, 50)
+MILESTONE_EVERY = 100
+MILESTONE_SPEED = 1.5
 
 PRESTIGE_MIN = D("1e10")
 PRESTIGE_BASE = D(2)     # Prestige-Mult = 2 ^ (log10(Punkte) - 9)
 PRESTIGE_EXP_DIV = D(200)  # Exponent = 1 + (log10(Punkte) - 9) / 200
 
+# Beförderung: ab Prestige-Mult ×1e8 (aktuell oder beim nächsten Prestige)
+PROMOTION_MIN = D("1e8")
+PROMOTION_XP_POWER = D("0.3")  # Erfahrung = floor((P.Mult / 1e8) ^ 0.3)
+
+# key, Name, Beschreibung
+PROMOTIONS = [
+    ("ertrag", "Ertrag", "Mult-Zuwachs aller Ringe"),
+    ("tempo", "Tempo", "Runden pro Sekunde aller Ringe"),
+    ("aufstieg", "Aufstiegskraft", "Faktor pro Ascension (Standard ×10)"),
+    ("verstaerker", "Verstärker", "verstärkt die drei anderen Boni"),
+]
+PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
+
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
+
+
+def milestones_for(bought: int) -> int:
+    n = sum(1 for m in MILESTONE_FIRST if bought >= m)
+    return n + bought // MILESTONE_EVERY
+
+
+def next_milestone(bought: int) -> int:
+    for m in MILESTONE_FIRST:
+        if bought < m:
+            return m
+    return (bought // MILESTONE_EVERY + 1) * MILESTONE_EVERY
+
+
+def promotion_level(xp: int) -> int:
+    """Level L braucht insgesamt 2^L - 1 Erfahrung."""
+    return (xp + 1).bit_length() - 1
+
+
+def promotion_xp_for(level: int) -> int:
+    return (1 << level) - 1
+
+
+def promotion_effects(levels: dict[str, int]) -> dict[str, float]:
+    """Wirkung der Beförderungs-Boni bei gegebenen Leveln."""
+    v = 1.0 + 0.06 * levels.get("verstaerker", 0) ** 0.5
+    return {
+        "ertrag": 1.0 + 0.5 * levels.get("ertrag", 0) * v,
+        "tempo": 1.0 + 0.25 * levels.get("tempo", 0) ** 0.5 * v,
+        "aufstieg": ASC_POWER + 0.3 * levels.get("aufstieg", 0) ** 0.8 * v,
+        "verstaerker": v,
+    }
+
+
+@dataclass
+class Modifiers:
+    gain: D = ONE          # Faktor auf den Mult-Zuwachs
+    speed: float = 1.0     # Faktor auf Runden/s
+    asc_power: D = D(10)   # Faktor pro Ascension
 
 
 @dataclass
@@ -59,6 +123,7 @@ class Ring:
     mult: D = ONE
     progress: float = 0.0
     cost_base: D = ZERO  # Kosten des ersten Levels in der aktuellen Ascension
+    bought: int = 0      # gekaufte Level in diesem Prestige-Durchlauf
 
     def __post_init__(self) -> None:
         if self.cost_base == 0:
@@ -93,13 +158,23 @@ class Ring:
         return self.cost_base * self.cost_ratio ** (self.level - self.start_level)
 
     @property
-    def mult_gain(self) -> D:
-        return BASE_MULT_GAIN * ASC_POWER ** self.asc
+    def milestones(self) -> int:
+        return milestones_for(self.bought)
 
     @property
-    def speed(self) -> float:
-        """Runden pro Sekunde."""
-        return RING_DEFS[self.index][3] * self.level
+    def milestone_mult(self) -> float:
+        return MILESTONE_SPEED ** self.milestones
+
+    @property
+    def next_milestone(self) -> int:
+        return next_milestone(self.bought)
+
+    def base_speed(self) -> float:
+        """Runden pro Sekunde ohne globale Boni (inkl. Meilensteine)."""
+        return RING_DEFS[self.index][3] * self.level * self.milestone_mult
+
+    def base_gain(self, asc_power: D) -> D:
+        return BASE_MULT_GAIN * asc_power ** self.asc
 
     @property
     def at_cap(self) -> bool:
@@ -120,6 +195,7 @@ class Ring:
             "mult": str(self.mult),
             "progress": self.progress,
             "cost_base": str(self.cost_base),
+            "bought": self.bought,
         }
 
     @classmethod
@@ -131,6 +207,7 @@ class Ring:
             mult=D(d["mult"]),
             progress=float(d["progress"]),
             cost_base=D(d["cost_base"]),
+            bought=int(d.get("bought", 0)),
         )
 
 
@@ -140,6 +217,10 @@ def new_rings() -> list[Ring]:
     return rings
 
 
+def new_promo_xp() -> dict[str, int]:
+    return {k: 0 for k in PROMOTION_KEYS}
+
+
 @dataclass
 class Game:
     score: D = ZERO
@@ -147,10 +228,36 @@ class Game:
     p_mult: D = ONE
     p_exp: D = ONE
     prestiges: int = 0
+    promo_xp: dict[str, int] = field(default_factory=new_promo_xp)
+    promotions: int = 0
     best_score: D = ZERO
     total_time: float = 0.0
     run_time: float = 0.0
     last_saved: float = field(default_factory=time.time)
+
+    # --- Boni -----------------------------------------------------------------
+    def promo_levels(self) -> dict[str, int]:
+        return {k: promotion_level(xp) for k, xp in self.promo_xp.items()}
+
+    def promo_effects(self) -> dict[str, float]:
+        return promotion_effects(self.promo_levels())
+
+    def modifiers(self) -> Modifiers:
+        """Sammelt alle globalen Boni (später: Upgrades, Generatoren …)."""
+        eff = self.promo_effects()
+        return Modifiers(
+            gain=D(repr(eff["ertrag"])),
+            speed=eff["tempo"],
+            asc_power=D(repr(eff["aufstieg"])),
+        )
+
+    def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
+        mods = mods or self.modifiers()
+        return r.base_speed() * mods.speed
+
+    def ring_gain(self, r: Ring, mods: Modifiers | None = None) -> D:
+        mods = mods or self.modifiers()
+        return r.base_gain(mods.asc_power) * mods.gain
 
     # --- abgeleitete Werte ------------------------------------------------
     def mult_product(self) -> D:
@@ -163,7 +270,8 @@ class Game:
         return (self.mult_product() * self.p_mult) ** self.p_exp
 
     def laps_per_second(self) -> float:
-        return sum(r.speed for r in self.rings)
+        mods = self.modifiers()
+        return sum(self.ring_speed(r, mods) for r in self.rings)
 
     def income_per_second(self) -> D:
         return self.income_per_lap() * D(repr(self.laps_per_second()))
@@ -172,7 +280,8 @@ class Game:
         if i == 0:
             return True
         r = self.rings[i]
-        return r.level > 0 or r.asc > 0 or self.rings[i - 1].level >= UNLOCK_LEVEL or self.rings[i - 1].asc > 0
+        prev = self.rings[i - 1]
+        return r.level > 0 or r.asc > 0 or prev.level >= UNLOCK_LEVEL or prev.asc > 0
 
     def unlocked_rings(self) -> list[Ring]:
         return [r for r in self.rings if self.is_unlocked(r.index)]
@@ -181,16 +290,17 @@ class Game:
     def tick(self, dt: float) -> None:
         if dt <= 0:
             return
+        mods = self.modifiers()
         income = self.income_per_lap()
         laps = 0
         for r in self.rings:
             if r.level <= 0:
                 continue
-            p = r.progress + r.speed * dt
+            p = r.progress + self.ring_speed(r, mods) * dt
             n = int(p)
             r.progress = p - n
             if n:
-                r.mult += r.mult_gain * n
+                r.mult += self.ring_gain(r, mods) * n
                 laps += n
         if laps:
             self.score += income * laps
@@ -222,6 +332,7 @@ class Game:
         r = self.rings[i]
         self.score -= r.cost
         r.level += 1
+        r.bought += 1
         return True
 
     def buy_max(self, i: int) -> int:
@@ -273,6 +384,11 @@ class Game:
         mult, exp = self.prestige_gain()
         return mult > self.p_mult or exp > self.p_exp
 
+    def _reset_run(self) -> None:
+        self.score = ZERO
+        self.rings = new_rings()
+        self.run_time = 0.0
+
     def prestige(self) -> bool:
         if not self.can_prestige():
             return False
@@ -280,9 +396,40 @@ class Game:
         self.p_mult = max(self.p_mult, mult)
         self.p_exp = max(self.p_exp, exp)
         self.prestiges += 1
-        self.score = ZERO
-        self.rings = new_rings()
-        self.run_time = 0.0
+        self._reset_run()
+        return True
+
+    # --- Beförderung ------------------------------------------------------------
+    def promotion_basis(self) -> D:
+        """Der höhere Wert aus aktuellem und nächstem Prestige-Mult."""
+        return max(self.p_mult, self.prestige_gain()[0])
+
+    def promotion_unlocked(self) -> bool:
+        return self.promotions > 0 or self.promotion_basis() >= PROMOTION_MIN
+
+    def promotion_xp_gain(self) -> int:
+        basis = self.promotion_basis()
+        if basis < PROMOTION_MIN:
+            return 0
+        return int(floor((basis / PROMOTION_MIN) ** PROMOTION_XP_POWER))
+
+    def promotion_preview(self, key: str) -> tuple[int, int]:
+        """(Level jetzt, Level nach Beförderung) für einen Bonus."""
+        xp = self.promo_xp[key]
+        return promotion_level(xp), promotion_level(xp + self.promotion_xp_gain())
+
+    def can_promote(self, key: str) -> bool:
+        now, after = self.promotion_preview(key)
+        return after > now
+
+    def promote(self, key: str) -> bool:
+        if key not in self.promo_xp or not self.can_promote(key):
+            return False
+        self.promo_xp[key] += self.promotion_xp_gain()
+        self.promotions += 1
+        self.p_mult = ONE
+        self.p_exp = ONE
+        self._reset_run()
         return True
 
     # --- Speichern --------------------------------------------------------------
@@ -294,6 +441,8 @@ class Game:
             "p_mult": str(self.p_mult),
             "p_exp": str(self.p_exp),
             "prestiges": self.prestiges,
+            "promo_xp": {k: str(v) for k, v in self.promo_xp.items()},
+            "promotions": self.promotions,
             "best_score": str(self.best_score),
             "total_time": self.total_time,
             "run_time": self.run_time,
@@ -302,15 +451,23 @@ class Game:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Game":
+        # Version 1 kannte noch keine Meilensteine und Beförderungen:
+        # fehlende Felder bekommen Startwerte.
         rings = new_rings()
         for i, rd in enumerate(d.get("rings", [])[: len(rings)]):
             rings[i] = Ring.from_dict(i, rd)
+        promo_xp = new_promo_xp()
+        for k, v in d.get("promo_xp", {}).items():
+            if k in promo_xp:
+                promo_xp[k] = int(v)
         return cls(
             score=D(d["score"]),
             rings=rings,
             p_mult=D(d["p_mult"]),
             p_exp=D(d["p_exp"]),
             prestiges=int(d["prestiges"]),
+            promo_xp=promo_xp,
+            promotions=int(d.get("promotions", 0)),
             best_score=D(d["best_score"]),
             total_time=float(d["total_time"]),
             run_time=float(d["run_time"]),

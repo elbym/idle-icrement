@@ -2,7 +2,9 @@ import os
 import tempfile
 import unittest
 
-from kreislauf.game import PRESTIGE_MIN, Game
+import json
+
+from kreislauf.game import PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
 from kreislauf.numbers import D, fmt
 
 
@@ -45,13 +47,13 @@ class RingTests(unittest.TestCase):
         r = g.rings[0]
         r.level = r.cap
         cost_at_cap = r.cost
-        gain_before = r.mult_gain
+        gain_before = g.ring_gain(r)
         self.assertTrue(g.ascend(0))
         self.assertEqual(r.asc, 1)
         self.assertEqual(r.level, 5)
         self.assertEqual(r.cap, 110)
         self.assertEqual(r.cost, cost_at_cap)
-        self.assertEqual(r.mult_gain, gain_before * 10)
+        self.assertEqual(g.ring_gain(r), gain_before * 10)
 
     def test_ascension_needs_cap(self):
         g = Game()
@@ -62,6 +64,37 @@ class RingTests(unittest.TestCase):
         n = g.buy_all()
         self.assertGreater(n, 0)
         self.assertLess(g.score, min(r.cost for r in g.unlocked_rings()))
+
+
+class MilestoneTests(unittest.TestCase):
+    def test_thresholds(self):
+        self.assertEqual(milestones_for(0), 0)
+        self.assertEqual(milestones_for(24), 0)
+        self.assertEqual(milestones_for(25), 1)
+        self.assertEqual(milestones_for(50), 2)
+        self.assertEqual(milestones_for(99), 2)
+        self.assertEqual(milestones_for(100), 3)
+        self.assertEqual(milestones_for(250), 4)
+        self.assertEqual(next_milestone(30), 50)
+        self.assertEqual(next_milestone(120), 200)
+
+    def test_milestone_speeds_up_and_survives_ascension(self):
+        g = Game(score=D("1e30"))
+        r = g.rings[0]
+        before = g.ring_speed(r) / r.level
+        for _ in range(25):
+            g.buy(0)
+        self.assertEqual(r.milestones, 1)
+        self.assertAlmostEqual(g.ring_speed(r) / r.level, before * 1.5)
+        r.level = r.cap
+        g.ascend(0)
+        self.assertEqual(r.milestones, 1)  # zählt über Ascensions hinweg
+
+    def test_prestige_resets_milestones(self):
+        g = Game(score=D("1e15"))
+        g.rings[0].bought = 60
+        g.prestige()
+        self.assertEqual(g.rings[0].milestones, 0)
 
 
 class PrestigeTests(unittest.TestCase):
@@ -80,6 +113,51 @@ class PrestigeTests(unittest.TestCase):
         # gleicher Wert bringt danach nichts mehr
         g.score = D("1e15")
         self.assertFalse(g.can_prestige())
+
+
+class PromotionTests(unittest.TestCase):
+    def test_level_curve(self):
+        self.assertEqual(promotion_level(0), 0)
+        self.assertEqual(promotion_level(1), 1)
+        self.assertEqual(promotion_level(2), 1)
+        self.assertEqual(promotion_level(3), 2)
+        self.assertEqual(promotion_level(7), 3)
+
+    def test_locked_below_minimum(self):
+        g = Game(p_mult=PROMOTION_MIN / 2)
+        self.assertFalse(g.promotion_unlocked())
+        self.assertEqual(g.promotion_xp_gain(), 0)
+        self.assertFalse(g.promote("ertrag"))
+
+    def test_promote_resets_and_boosts(self):
+        g = Game(score=D("1e20"), p_mult=PROMOTION_MIN * 1000, p_exp=D("1.1"))
+        g.rings[0].level = 40
+        speed_before = g.modifiers().speed
+        self.assertTrue(g.promote("tempo"))
+        self.assertEqual(g.promotions, 1)
+        self.assertEqual(g.score, 0)
+        self.assertEqual(g.p_mult, 1)
+        self.assertEqual(g.p_exp, 1)
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertGreater(g.promo_levels()["tempo"], 0)
+        self.assertGreater(g.modifiers().speed, speed_before)
+
+    def test_uses_pending_prestige(self):
+        # P.Mult selbst ist klein, aber das nächste Prestige wäre groß genug
+        g = Game(score=D("1e40"))
+        self.assertTrue(g.promotion_unlocked())
+        self.assertGreater(g.promotion_xp_gain(), 0)
+
+    def test_promote_needs_level_up(self):
+        g = Game(p_mult=PROMOTION_MIN)  # genau 1 Erfahrung
+        g.promo_xp["ertrag"] = 1         # Level 1, nächstes Level braucht 3
+        self.assertFalse(g.can_promote("ertrag"))
+        self.assertTrue(g.can_promote("tempo"))
+
+    def test_aufstieg_raises_ascension_power(self):
+        g = Game()
+        g.promo_xp["aufstieg"] = 15
+        self.assertGreater(g.modifiers().asc_power, 10)
 
 
 class NumberTests(unittest.TestCase):
@@ -107,6 +185,27 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(h.rings[0].level, 42)
         self.assertEqual(h.rings[0].asc, 2)
         self.assertEqual(h.p_mult, g.p_mult)
+
+    def test_roundtrip_promotions(self):
+        g = Game()
+        g.promo_xp["ertrag"] = 10**40
+        g.promotions = 3
+        g.rings[2].bought = 77
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.promo_xp["ertrag"], 10**40)
+        self.assertEqual(h.promotions, 3)
+        self.assertEqual(h.rings[2].bought, 77)
+
+    def test_load_version_1(self):
+        d = Game().to_dict()
+        d["version"] = 1
+        del d["promo_xp"], d["promotions"]
+        for r in d["rings"]:
+            del r["bought"]
+        h = Game.from_dict(d)
+        self.assertEqual(h.promotions, 0)
+        self.assertEqual(h.promo_levels()["ertrag"], 0)
+        self.assertEqual(h.rings[0].bought, 0)
 
     def test_offline_catch_up(self):
         g = Game()

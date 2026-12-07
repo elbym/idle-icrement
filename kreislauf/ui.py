@@ -10,8 +10,8 @@ from __future__ import annotations
 import curses
 import time
 
-from .game import PRESTIGE_MIN, UNLOCK_LEVEL, Game
-from .numbers import fmt, fmt_time, log10
+from .game import PRESTIGE_MIN, PROMOTION_MIN, PROMOTIONS, UNLOCK_LEVEL, Game, promotion_effects, promotion_xp_for
+from .numbers import fmt, fmt_int, fmt_time, log10
 
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
@@ -30,10 +30,17 @@ COLORS = {
     "white": (255, curses.COLOR_WHITE),
 }
 
-HELP = (
-    "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [b] alles kaufen",
+HELP_RINGS = (
+    "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [b] alles kaufen  [Tab] Ansicht",
     "[a] Ascension  [A] alle Ascensions  [p] Prestige  [s] speichern  [q] beenden",
 )
+HELP_PROMO = (
+    "[1-4] Bonus wählen  [↑↓] wählen  [Enter] befördern (2× drücken)  [Tab] Ansicht",
+    "[b] alles kaufen  [A] alle Ascensions  [p] Prestige  [s] speichern  [q] beenden",
+)
+
+VIEW_RINGS = "ringe"
+VIEW_PROMO = "befoerderung"
 
 
 class App:
@@ -43,9 +50,12 @@ class App:
         self.save_path = save_path
         self.fps = max(0.5, min(fps, 30.0))
         self.selected = 0
+        self.promo_selected = 0
+        self.view = VIEW_RINGS
         self.message = message
         self.message_until = time.monotonic() + 8 if message else 0.0
-        self.confirm_prestige_until = 0.0
+        self.confirm_action = ""
+        self.confirm_until = 0.0
         self.pairs: dict[str, int] = {}
         self._init_curses()
 
@@ -112,7 +122,22 @@ class App:
         visible = len(g.unlocked_rings())
         if key in (ord("q"), ord("Q")):
             return False
-        if key in (curses.KEY_UP, ord("k")):
+        if key == ord("\t"):
+            self._toggle_view()
+        elif key in (ord("p"), ord("P")):
+            self._prestige()
+        elif key in (ord("s"), ord("S")):
+            self.save()
+            self.flash("Gespeichert")
+        elif key == ord("b"):
+            n = g.buy_all()
+            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
+        elif key == ord("A"):
+            n = g.ascend_all()
+            self.flash(f"{n} Ring(e) aufgestiegen" if n else "Kein Ring bereit")
+        elif self.view == VIEW_PROMO:
+            self._handle_promo(key)
+        elif key in (curses.KEY_UP, ord("k")):
             self.selected = (self.selected - 1) % visible
         elif key in (curses.KEY_DOWN, ord("j")):
             self.selected = (self.selected + 1) % visible
@@ -126,25 +151,62 @@ class App:
         elif key == ord("m"):
             n = g.buy_max(self.selected)
             self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
-        elif key == ord("b"):
-            n = g.buy_all()
-            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
         elif key == ord("a"):
             r = g.rings[self.selected]
             if g.ascend(self.selected):
                 self.flash(f"{r.name} aufgestiegen! Ascension {r.asc}")
             else:
                 self.flash(f"{r.name} braucht Level {r.cap} für die Ascension")
-        elif key == ord("A"):
-            n = g.ascend_all()
-            self.flash(f"{n} Ring(e) aufgestiegen" if n else "Kein Ring bereit")
-        elif key in (ord("p"), ord("P")):
-            self._prestige()
-        elif key in (ord("s"), ord("S")):
-            self.save()
-            self.flash("Gespeichert")
         self.selected = min(self.selected, len(g.unlocked_rings()) - 1)
         return True
+
+    def _toggle_view(self) -> None:
+        if self.view == VIEW_PROMO:
+            self.view = VIEW_RINGS
+        elif self.game.promotion_unlocked():
+            self.view = VIEW_PROMO
+        else:
+            self.flash(f"Beförderung wird ab Prestige-Mult ×{fmt(PROMOTION_MIN)} freigeschaltet")
+
+    def _confirmed(self, action: str, text: str) -> bool:
+        """True beim zweiten Druck innerhalb von CONFIRM_SECONDS."""
+        now = time.monotonic()
+        if self.confirm_action == action and now <= self.confirm_until:
+            self.confirm_action = ""
+            return True
+        self.confirm_action = action
+        self.confirm_until = now + CONFIRM_SECONDS
+        self.flash(text, CONFIRM_SECONDS)
+        return False
+
+    def _handle_promo(self, key: int) -> None:
+        n = len(PROMOTIONS)
+        if key in (curses.KEY_UP, ord("k")):
+            self.promo_selected = (self.promo_selected - 1) % n
+        elif key in (curses.KEY_DOWN, ord("j")):
+            self.promo_selected = (self.promo_selected + 1) % n
+        elif ord("1") <= key < ord("1") + n:
+            self.promo_selected = key - ord("1")
+        elif key in (10, 13, curses.KEY_ENTER, ord(" ")):
+            self._promote(PROMOTIONS[self.promo_selected][0])
+
+    def _promote(self, key: str) -> None:
+        g = self.game
+        name = dict((k, n) for k, n, _ in PROMOTIONS)[key]
+        if not g.can_promote(key):
+            gain = g.promotion_xp_gain()
+            if gain == 0:
+                self.flash(f"Beförderung erst ab Prestige-Mult ×{fmt(PROMOTION_MIN)}")
+            else:
+                self.flash(f"+{gain} Erfahrung reicht noch nicht für das nächste Level von {name}")
+            return
+        if not self._confirmed("promote:" + key, f"Nochmal [Enter]: Beförderung für {name} (setzt Ringe und Prestige zurück)"):
+            return
+        before, after = g.promotion_preview(key)
+        g.promote(key)
+        self.selected = 0
+        self.save()
+        self.flash(f"Beförderung! {name}: Level {before} → {after}")
 
     def _buy_one(self, i: int) -> None:
         g = self.game
@@ -164,12 +226,8 @@ class App:
             else:
                 self.flash("Prestige würde dir gerade nichts bringen")
             return
-        now = time.monotonic()
-        if now > self.confirm_prestige_until:
-            self.confirm_prestige_until = now + CONFIRM_SECONDS
-            self.flash("Nochmal [p] drücken, um Prestige auszulösen (setzt Ringe zurück)", CONFIRM_SECONDS)
+        if not self._confirmed("prestige", "Nochmal [p] drücken, um Prestige auszulösen (setzt Ringe zurück)"):
             return
-        self.confirm_prestige_until = 0.0
         g.prestige()
         self.selected = 0
         self.save()
@@ -197,7 +255,10 @@ class App:
         dim = curses.A_DIM
 
         # Kopfzeile
-        self.put(0, 1, "KREISLAUF IDLE", bold)
+        x = self.put(0, 1, "KREISLAUF IDLE", bold)
+        x = self.put(0, x + 3, "Ringe", bold | curses.A_REVERSE if self.view == VIEW_RINGS else dim)
+        if g.promotion_unlocked():
+            self.put(0, x + 1, "Beförderung", bold | curses.A_REVERSE if self.view == VIEW_PROMO else dim)
         score = f"Punkte: {fmt(g.score)}  (+{fmt(g.income_per_second())}/s)"
         self.put(0, max(18, w - len(score) - 2), score, bold)
 
@@ -212,13 +273,34 @@ class App:
             if g.score > 1:
                 pct = max(0.0, float(log10(g.score)) / float(log10(PRESTIGE_MIN))) * 100
             self.put(1, x, f"Prestige ab {fmt(PRESTIGE_MIN)} ({pct:.0f}%)", dim)
-        stats = f"Prestiges: {g.prestiges}  Durchlauf: {fmt_time(g.run_time)}"
-        self.put(2, 1, stats, dim)
+        stats = f"Prestiges: {g.prestiges}  Beförderungen: {g.promotions}  Durchlauf: {fmt_time(g.run_time)}"
+        x = self.put(2, 1, stats, dim)
+        if self.view != VIEW_PROMO and any(g.can_promote(k) for k, _, _ in PROMOTIONS):
+            self.put(2, x + 3, "★ Beförderung möglich – [Tab]", self.color("ok") | bold)
         self.put(3, 0, "─" * (w - 1), dim)
 
-        # Ringe
-        y = 4
-        bar_w = max(6, min(24, w - 82))
+        if self.view == VIEW_PROMO:
+            self.draw_promo(4)
+            help_lines = HELP_PROMO
+        else:
+            self.draw_rings(4)
+            help_lines = HELP_RINGS
+
+        # Fußzeile
+        self.put(h - 4, 0, "─" * (w - 1), dim)
+        if self.message and time.monotonic() < self.message_until:
+            self.put(h - 3, 1, self.message, self.color("warn"))
+        self.put(h - 2, 1, help_lines[0], dim)
+        self.put(h - 1, 1, help_lines[1], dim)
+        scr.refresh()
+
+    def draw_rings(self, y: int) -> None:
+        g = self.game
+        w = self.scr.getmaxyx()[1]
+        bold = curses.A_BOLD
+        dim = curses.A_DIM
+        mods = g.modifiers()
+        bar_w = max(6, min(24, w - 96))
         for r in g.rings:
             if not g.is_unlocked(r.index):
                 prev = g.rings[r.index - 1]
@@ -231,8 +313,10 @@ class App:
             x = self.put(y, 1, "▶" if sel else " ", bold)
             x = self.put(y, x + 1, f"{key} {r.name:<8}", col | bold if sel else col)
             x = self.put(y, x, f" Lv {r.level:>3}/{r.cap:<3} A{r.asc:<2} ")
-            x = self.put(y, x, self.bar(r.progress, r.speed, bar_w), col)
-            x = self.put(y, x, f" {r.speed:>7.2f}/s  ×{fmt(r.mult):<9} +{fmt(r.mult_gain):<8} ")
+            speed = g.ring_speed(r, mods)
+            x = self.put(y, x, self.bar(r.progress, speed, bar_w), col)
+            x = self.put(y, x, f" {self.fmt_speed(speed):>7}/s  ×{fmt(r.mult):<9} +{fmt(g.ring_gain(r, mods)):<8} ")
+            x = self.put(y, x, f"★{r.milestones:<2}→{r.next_milestone:<4} ", self.color("warn") if r.milestones else dim)
             if r.at_cap:
                 self.put(y, x, "[a] ASCENSION", self.color("warn") | bold)
             else:
@@ -240,13 +324,40 @@ class App:
                 self.put(y, x, f"Kosten {fmt(r.cost)}", self.color("ok") if afford else dim)
             y += 1
 
-        # Fußzeile
-        self.put(h - 4, 0, "─" * (w - 1), dim)
-        if self.message and time.monotonic() < self.message_until:
-            self.put(h - 3, 1, self.message, self.color("warn"))
-        self.put(h - 2, 1, HELP[0], dim)
-        self.put(h - 1, 1, HELP[1], dim)
-        scr.refresh()
+    def draw_promo(self, y: int) -> None:
+        g = self.game
+        bold = curses.A_BOLD
+        dim = curses.A_DIM
+        gain = g.promotion_xp_gain()
+        self.put(y, 1, "BEFÖRDERUNG – setzt Ringe, Punkte und Prestige zurück und gibt Erfahrung für einen Bonus", bold)
+        y += 1
+        basis = g.promotion_basis()
+        if gain:
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)}  →  +{gain} Erfahrung", self.color("ok"))
+        else:
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)}  (Erfahrung erst ab ×{fmt(PROMOTION_MIN)})", dim)
+        y += 2
+        levels = g.promo_levels()
+        effects = promotion_effects(levels)
+        for i, (key, name, desc) in enumerate(PROMOTIONS):
+            sel = i == self.promo_selected
+            lv_now, lv_after = g.promotion_preview(key)
+            xp = g.promo_xp[key]
+            nxt = promotion_xp_for(lv_now + 1)
+            x = self.put(y, 1, "▶" if sel else " ", bold)
+            x = self.put(y, x + 1, f"{i + 1} {name:<15}", bold if sel else 0)
+            x = self.put(y, x, f"Lv {lv_now:>3}   Erfahrung {fmt_int(xp):>8}/{fmt_int(nxt):<8}   ")
+            start = x
+            x = self.put(y, x, f"×{effects[key]:.2f}", bold)
+            if lv_after > lv_now:
+                after = promotion_effects({**levels, key: lv_after})[key]
+                x = self.put(y, x, f" → ×{after:.2f} (Lv {lv_after})", self.color("ok") | bold)
+            self.put(y, max(x + 2, start + 30), desc, dim)
+            y += 1
+
+    @staticmethod
+    def fmt_speed(speed: float) -> str:
+        return f"{speed:.2f}" if speed < 1e6 else f"{speed:.2e}"
 
     def bar(self, progress: float, speed: float, width: int) -> str:
         # Bei mehr als einer Runde pro Bild ist der Fortschritt nicht sichtbar
