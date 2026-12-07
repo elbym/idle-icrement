@@ -128,6 +128,8 @@ In den einzelnen Ansichten:
   | UP+ | UP-Gewinn ×2 | 1e4 UP |
   | Energiefluss | Energie-Hochzahl +0,02 | 1e5 UP |
 
+  Für Prestige zählen Punkte über der Grenze nur gedämpft (die Wurzel der
+  zusätzlichen Stellen), damit sich das Wachstum nicht unbegrenzt aufschaukelt.
   Auto-Unendlichkeit wartet nach dem Grenzbruch, bis der UP-Gewinn mindestens das
   eingestellte Vielfache der vorhandenen UP erreicht (Standard ×1).
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft

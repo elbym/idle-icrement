@@ -613,7 +613,12 @@ class Game:
         """(Mult, Exponent) die ein Prestige jetzt bringen würde."""
         if self.score < PRESTIGE_MIN:
             return ONE, ONE
-        lg = log10(self.score) - 9
+        lg = log10(self.score)
+        if lg > LOG_INF_LIMIT:
+            # Über der Grenze zählen nur √(zusätzliche Stellen), sonst schaukelt
+            # sich Prestige → Punkte → Prestige ins Unendliche auf.
+            lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT).sqrt()
+        lg -= 9
         return PRESTIGE_BASE ** lg, ONE + lg / PRESTIGE_EXP_DIV
 
     def can_prestige(self) -> bool:

@@ -475,3 +475,10 @@ class GrenzbruchTest(unittest.TestCase):
         self.assertEqual(h.rebuy["exp_plus"], 3)
         self.assertEqual(h.auto["infinity_factor"], 5.0)
         self.assertTrue(h.broken())
+
+    def test_prestige_softcap_beyond_limit(self):
+        g = Game(score=INF_LIMIT)
+        _, exp_at_limit = g.prestige_gain()
+        g.score = D("1e2308")  # 2000 Stellen mehr → nur √2000 ≈ 44,7 zählen
+        _, exp = g.prestige_gain()
+        self.assertAlmostEqual(float(exp - exp_at_limit), 2000 ** 0.5 / 130, places=4)
