@@ -37,6 +37,7 @@ UPGRADES = [
     Upgrade("keep_promo", "Seniorität", "Beförderungs-Erfahrung ×3", D(100), ("auto_promote",)),
     Upgrade("up_mult", "Doppelte Punkte", "Unendlichkeits-Punkte ×2", D(150), ("challenges",)),
     Upgrade("auto_infinity", "Auto-Unendlichkeit", "löst Unendlichkeit automatisch aus", D(300), ("auto_promote",)),
+    Upgrade("grenzbruch", "Grenzbruch", "Punkte wachsen über 1,8e308 hinaus, mehr Punkte geben mehr UP", D(1000), ("auto_infinity", "up_mult")),
 ]
 UPGRADE_BY_KEY = {u.key: u for u in UPGRADES}
 
@@ -74,3 +75,33 @@ CHALLENGES = [
     Challenge("teuer", "Teure Ringe", "Kostenfaktor aller Ringe +0,1", "Kostenfaktor aller Ringe −0,02"),
 ]
 CHALLENGE_BY_KEY = {c.key: c for c in CHALLENGES}
+
+
+# Wiederholbare Upgrades nach dem Grenzbruch: beliebig oft kaufbar,
+# jeder Kauf macht das nächste um cost_factor teurer.
+@dataclass(frozen=True)
+class Rebuy:
+    key: str
+    name: str
+    desc: str
+    base_cost: D
+    cost_factor: D
+
+
+REBUYS = [
+    Rebuy("ertrag_plus", "Ertrag+", "Mult-Zuwachs ×2", D(1000), D(10)),
+    Rebuy("tempo_plus", "Tempo+", "Runden/s ×1,5", D(1000), D(10)),
+    Rebuy("exp_plus", "Exponent+", "Exponent +0,005", D(10_000), D(10)),
+    Rebuy("up_plus", "UP+", "UP-Gewinn ×2", D(10_000), D(10)),
+    Rebuy("gen_plus", "Generator+", "alle Generatoren ×2", D(1000), D(10)),
+    Rebuy("energiefluss", "Energiefluss", "Energie-Hochzahl +0,02", D(100_000), D(10)),
+]
+REBUY_BY_KEY = {r.key: r for r in REBUYS}
+
+# Preis eines wiederholbaren Upgrades nach n Käufen:
+#   Grundpreis × cost_factor^n × REBUY_GROWTH^(n·(n−1)/2)
+# Der Aufschlag pro Kauf wächst also selbst mit jedem Kauf.
+REBUY_GROWTH = D(2)
+
+# UP-Gewinn nach dem Grenzbruch: × (log10(Punkte) / log10(Grenze)) ^ BREAK_UP_POWER
+BREAK_UP_POWER = D(3)

@@ -167,20 +167,20 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(fmt(x), "  1,000e1000")
 
     def test_fmt_examples(self):
-        self.assertEqual(fmt(D(1)), "  1,000    ")
-        self.assertEqual(fmt(D("0.1")), "  0,100    ")
-        self.assertEqual(fmt(D("17.8")), " 17,800    ")
-        self.assertEqual(fmt(D("9.575e47")), "  9,575e 47")
-        self.assertEqual(fmt(D(123456)), "  1,235e  5")
-        self.assertEqual(fmt(D("9.9996e9")), "  1,000e 10")
-        self.assertEqual(fmt(D("999.9996")), "  1,000e  3")
-        self.assertEqual(fmt(1.5), "  1,500    ")
+        self.assertEqual(fmt(D(1)), "  1,000     ")
+        self.assertEqual(fmt(D("0.1")), "  0,100     ")
+        self.assertEqual(fmt(D("17.8")), " 17,800     ")
+        self.assertEqual(fmt(D("9.575e47")), "  9,575e  47")
+        self.assertEqual(fmt(D(123456)), "  1,235e   5")
+        self.assertEqual(fmt(D("9.9996e9")), "  1,000e  10")
+        self.assertEqual(fmt(D("999.9996")), "  1,000e   3")
+        self.assertEqual(fmt(1.5), "  1,500     ")
 
     def test_fixed_width_everywhere(self):
         """Jede Stelle steht immer in derselben Spalte (kein Springen)."""
         values = [D(0), D("0.0004"), D("0.1"), D(1), D("9.9999"), D(10), D("17.8"), D("999.999"),
                   D("999.9996"), D(1000), D(123456), D("9.575e47"), D("9.9999e99"), D("1.797e308")]
-        values += [D(2) ** k for k in range(0, 1000, 7)]
+        values += [D(2) ** k for k in range(0, 30000, 7)]
         for v in values:
             text = fmt(v)
             self.assertEqual(len(text), NUM_WIDTH, repr(text))
@@ -191,10 +191,10 @@ class NumberTests(unittest.TestCase):
         for n in (0, 7, 999, 1234567, 10**7, 2**60):
             text = fmt_int(n)
             self.assertEqual(len(text), NUM_WIDTH, repr(text))
-        self.assertEqual(fmt_int(42), "     42    ")
+        self.assertEqual(fmt_int(42), "     42     ")
         for t in (0, 5, 65, 3599, 3600, 86400 * 3, 3600 * 9999):
             self.assertEqual(len(fmt_time(t)), NUM_WIDTH)
-        self.assertEqual(fmt_time(3725), "    1:02:05")
+        self.assertEqual(fmt_time(3725), "     1:02:05")
 
     def test_plain(self):
         self.assertEqual(plain(D("9.575e47")), "9,575e47")
@@ -414,3 +414,64 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(h.challenges_done, {"kurz"})
         self.assertEqual(h.auto["prestige_factor"], 50.0)
         self.assertEqual(h.rings[0].cost_ratio, D("1.28"))  # Regeln wieder aktiv
+
+
+class GrenzbruchTest(unittest.TestCase):
+    def broken_game(self, **kw):
+        g = Game(**kw)
+        g.upgrades |= {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "grenzbruch"}
+        return g
+
+    def test_score_passes_limit_after_break(self):
+        g = Game(score=INF_LIMIT / 2, p_mult=D("1e307"))
+        g.upgrades.add("grenzbruch")  # ohne Automatik, die sonst zurücksetzt
+        g.rings[0].level = 20
+        g.tick(10)
+        self.assertGreater(g.score, INF_LIMIT)
+
+    def test_break_bonus_grows_with_score(self):
+        g = self.broken_game(score=INF_LIMIT)
+        self.assertEqual(g.break_bonus(), 1)
+        base = g.up_gain()
+        g.score = INF_LIMIT ** 2  # doppelte Stellenzahl → ×2^3
+        self.assertAlmostEqual(float(g.break_bonus()), 8.0, places=6)
+        self.assertEqual(g.up_gain(), base * 8)
+
+    def test_rebuy_cost_and_effects(self):
+        g = Game(up=D("1e9"))
+        self.assertFalse(g.buy_rebuy("tempo_plus"))  # erst nach Grenzbruch
+        g.upgrades.add("grenzbruch")
+        costs = []
+        for _ in range(3):
+            costs.append(g.rebuy_cost("tempo_plus"))
+            self.assertTrue(g.buy_rebuy("tempo_plus"))
+        self.assertEqual(costs, [D(1000), D(10_000), D(200_000)])
+        self.assertEqual(g.up, D("1e9") - sum(costs))
+        self.assertAlmostEqual(g.modifiers().speed, 1.5 ** 3)
+        self.assertFalse(g.buy_rebuy("gibtsnicht"))
+
+    def test_huge_tempo_does_not_overflow(self):
+        g = Game()
+        g.upgrades.add("grenzbruch")
+        g.rebuy["tempo_plus"] = 5000
+        g.rings[0].level = 50
+        g.tick(1.0)  # darf keinen OverflowError werfen
+        self.assertTrue(g.score.is_finite())
+
+    def test_auto_infinity_threshold(self):
+        g = self.broken_game(score=INF_LIMIT, up=D(1000))
+        g.auto["infinity_factor"] = 1.0
+        self.assertFalse(g.auto_infinity_ready())
+        g.auto["infinity_factor"] = 0.0
+        self.assertTrue(g.auto_infinity_ready())
+        g.automate()
+        self.assertEqual(g.infinities, 1)
+
+    def test_save_roundtrip_rebuy(self):
+        g = self.broken_game()
+        g.rebuy["exp_plus"] = 3
+        g.auto["infinity_factor"] = 5.0
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.rebuy["exp_plus"], 3)
+        self.assertEqual(h.auto["infinity_factor"], 5.0)
+        self.assertTrue(h.broken())

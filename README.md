@@ -28,26 +28,25 @@ Optionen:
 ## Zahlendarstellung
 
 Damit beim Hochzählen nichts springt oder flackert, hat jede Zahl auf dem Bildschirm
-eine feste Breite von 11 Zeichen, und jede Stelle steht immer in derselben Spalte:
+eine feste Breite von 12 Zeichen, und jede Stelle steht immer in derselben Spalte:
 
 ```
   1,000
   0,100
  17,800
 999,999
-  1,000e  3
-  9,575e 47
-  1,798e308
+  1,000e   3
+  9,575e  47
+  1,798e 308
+  3,200e1512
 ```
 
 3 Stellen vor dem Komma, 3 danach, ab 1000 die e-Schreibweise mit einem fest
-reservierten Exponentenfeld. Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
+reservierten Exponentenfeld (bis e9999). Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
 Plätzen. In Meldungstexten werden Zahlen kompakt geschrieben (`9,575e47`).
 
 ## Steuerung
 
-| Taste | Aktion |
-|---|---|
 In allen Ansichten:
 
 | Taste | Aktion |
@@ -67,10 +66,10 @@ In den einzelnen Ansichten:
 |---|---|
 | Ringe | `1`–`9`, `0` Ring wählen und ein Level kaufen · `Enter` ein Level kaufen · `m` maximal kaufen · `a` Ascension |
 | Beförderung | `1`–`4` Bonus wählen · `Enter` befördern (zweimal drücken) |
-| Upgrades | `Enter` Upgrade kaufen |
+| Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen |
 | Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
-| Automatik | `1`–`5` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern |
+| Automatik | `1`–`5` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch) |
 
 ## Spielprinzip
 
@@ -104,7 +103,7 @@ In den einzelnen Ansichten:
   Prestige werden zurückgesetzt. Beförderungs-Erfahrung, Generatoren und Energie
   bleiben erhalten. Dafür gibt es **Unendlichkeits-Punkte (UP)**, 1 UP plus 1 UP je
   geschaffter Herausforderung. Damit kauft man:
-  - **Upgrades** (16 Stück, teils mit Voraussetzungen): vor allem Automatisierung
+  - **Upgrades** (17 Stück, teils mit Voraussetzungen): vor allem Automatisierung
     (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
     dazu Exponent, Tempo, Aufstiegskraft und mehr.
   - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1
@@ -113,6 +112,24 @@ In den einzelnen Ansichten:
   - **Herausforderungen:** ein Durchlauf bis 1.79e308 mit Erschwernis (nur 5 Ringe,
     keine Beförderungen, Level-Obergrenze 50, teurere Ringe). Jede geschaffte bringt
     eine dauerhafte Belohnung und +1 UP pro Unendlichkeit.
+- **Grenzbruch** (letztes Upgrade, 1000 UP): Danach wachsen die Punkte über
+  1.79e308 hinaus, Unendlichkeit bleibt ab der Grenze jederzeit möglich. Je weiter man
+  darüber kommt, desto mehr UP gibt es: × `(log10(Punkte) / 308)³`, bei 1e616 also ×8.
+  Dazu kommen sechs **wiederholbare Upgrades** (↻ in der Upgrade-Ansicht), die man
+  beliebig oft kaufen kann; jeder Kauf macht den nächsten teurer, und der Aufschlag
+  wächst selbst mit:
+
+  | Upgrade | Wirkung je Stufe | Grundpreis |
+  |---|---|---|
+  | Ertrag+ | Mult-Zuwachs ×2 | 1000 UP |
+  | Tempo+ | Runden/s ×1,5 | 1000 UP |
+  | Generator+ | alle Generatoren ×2 | 1000 UP |
+  | Exponent+ | Exponent +0,005 | 1e4 UP |
+  | UP+ | UP-Gewinn ×2 | 1e4 UP |
+  | Energiefluss | Energie-Hochzahl +0,02 | 1e5 UP |
+
+  Auto-Unendlichkeit wartet nach dem Grenzbruch, bis der UP-Gewinn mindestens das
+  eingestellte Vielfache der vorhandenen UP erreicht (Standard ×1).
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
   auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
@@ -125,7 +142,9 @@ In den einzelnen Ansichten:
 1. ✅ Ringe, Ascension, Prestige
 2. ✅ Meilensteine, Beförderung mit vier wählbaren Dauer-Boni
 3. ✅ Unendlichkeit: Upgrades, Automatisierung, Generator-Kette, Herausforderungen
-4. Grenze durchbrechen (Punkte über 1.79e308) und eine weitere Ebene
+4. Weitere Ebene
+   - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
+   - 4b Urknall: Funken, Konstellationen, neue Herausforderungen
 
 ## Tests
 

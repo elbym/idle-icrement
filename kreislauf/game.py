@@ -15,6 +15,8 @@ Kern-Mechanik:
   * Unendlichkeit: Bei 1.79e308 endet der Durchlauf. Setzt Ringe und Prestige
     zurück (Beförderungs-Erfahrung, Generatoren und Energie bleiben) und gibt
     Unendlichkeits-Punkte (UP) für Upgrades, Generatoren und Herausforderungen.
+  * Grenzbruch (Upgrade): Danach wachsen Punkte über die Grenze, mehr Punkte
+    geben mehr UP; wiederholbare Upgrades verbrauchen UP dauerhaft.
 
 Alle Boni, die Ringe beeinflussen, werden in ``Game.modifiers()`` gesammelt.
 """
@@ -28,16 +30,20 @@ import time
 from dataclasses import dataclass, field
 
 from .infinity import (
+    BREAK_UP_POWER,
     CHALLENGE_BY_KEY,
     ENERGY_POWER,
     GEN_MULT_PER_BUY,
     GENERATORS,
     INF_LIMIT,
+    REBUY_BY_KEY,
+    REBUY_GROWTH,
+    REBUYS,
     UPGRADE_BY_KEY,
 )
 from .numbers import D, ONE, ZERO, floor, log10
 
-SAVE_VERSION = 3
+SAVE_VERSION = 4
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -85,6 +91,8 @@ PROMOTIONS = [
 PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
 
 UP_BASE = D(1)
+LOG_INF_LIMIT = log10(INF_LIMIT)
+MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
@@ -264,7 +272,12 @@ def default_auto() -> dict:
         "promote": True,
         "promote_levels": 1,       # mindestens so viele Level Gewinn
         "infinity": True,
+        "infinity_factor": 1.0,    # nach Grenzbruch: erst wenn UP-Gewinn ≥ Faktor × aktuelle UP
     }
+
+
+def new_rebuy() -> dict[str, int]:
+    return {r.key: 0 for r in REBUYS}
 
 
 @dataclass
@@ -285,6 +298,7 @@ class Game:
     challenge: str | None = None
     challenges_done: set[str] = field(default_factory=set)
     auto: dict = field(default_factory=default_auto)
+    rebuy: dict[str, int] = field(default_factory=new_rebuy)
     # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
@@ -319,8 +333,18 @@ class Game:
             return promotion_effects({})
         return promotion_effects(self.promo_levels())
 
+    def broken(self) -> bool:
+        """Grenzbruch gekauft: Punkte dürfen über die Grenze wachsen."""
+        return self.has("grenzbruch")
+
+    def energy_power(self) -> D:
+        return ENERGY_POWER + D("0.02") * self.rebuy["energiefluss"]
+
     def energy_effect(self) -> D:
-        return (ONE + self.energy) ** ENERGY_POWER
+        return (ONE + self.energy) ** self.energy_power()
+
+    def gen_factor(self) -> D:
+        return D(2) ** self.rebuy["gen_plus"]
 
     def modifiers(self) -> Modifiers:
         """Sammelt alle globalen Boni."""
@@ -332,17 +356,19 @@ class Game:
             speed *= (1 + self.infinities) ** 0.3
         if "fuenf" in self.challenges_done:
             speed *= 1.5
+        speed = min(MAX_SPEED, speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
         asc_power = eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0)
         exp_add = ZERO
         if self.has("exp1"):
             exp_add += D("0.01")
         if self.has("exp2"):
             exp_add += D("0.02")
+        exp_add += D("0.005") * self.rebuy["exp_plus"]
         p_mult = ONE
         if self.has("prestige_time"):
             p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
         return Modifiers(
-            gain=D(repr(eff["ertrag"])) * self.energy_effect(),
+            gain=D(repr(eff["ertrag"])) * self.energy_effect() * D(2) ** self.rebuy["ertrag_plus"],
             speed=speed,
             asc_power=D(repr(asc_power)),
             milestone=1.6 if "kurz" in self.challenges_done else MILESTONE_SPEED,
@@ -352,7 +378,8 @@ class Game:
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
-        return RING_DEFS[r.index][3] * r.level * mods.milestone ** r.milestones * mods.speed
+        speed = RING_DEFS[r.index][3] * r.level * mods.milestone ** r.milestones * mods.speed
+        return min(speed, MAX_SPEED)
 
     def ring_gain(self, r: Ring, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
@@ -379,7 +406,7 @@ class Game:
 
     def income_per_second(self) -> D:
         mods = self.modifiers()
-        if self.score >= INF_LIMIT:
+        if self.score >= INF_LIMIT and not self.broken():
             return ZERO
         return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
 
@@ -416,7 +443,9 @@ class Game:
                 r.mult += self.ring_gain(r, mods) * n
                 laps += n
         if laps:
-            self.score = min(self.score + income * laps, INF_LIMIT)
+            self.score += income * laps
+            if self.score > INF_LIMIT and not self.broken():
+                self.score = INF_LIMIT
             if self.score > self.best_score:
                 self.best_score = self.score
         self.total_time += dt
@@ -432,16 +461,19 @@ class Game:
         for k in range(len(self.gens) - 1, 0, -1):
             g = self.gens[k]
             if g.amount > 0:
-                self.gens[k - 1].amount += g.amount * g.mult * step
-        g1 = self.gens[0]
-        if g1.amount > 0:
-            boost = D(3) if self.has("gen_boost") else ONE
-            self.energy += g1.amount * g1.mult * boost * step
+                self.gens[k - 1].amount += self.gen_production(k) * step
+        self.energy += self.energy_per_second() * step
+
+    def gen_production(self, k: int) -> D:
+        """Was Generator k pro Sekunde erzeugt (k=0: Energie, sonst Generator k-1)."""
+        g = self.gens[k]
+        prod = g.amount * g.mult * self.gen_factor()
+        if k == 0 and self.has("gen_boost"):
+            prod *= 3
+        return prod
 
     def energy_per_second(self) -> D:
-        g1 = self.gens[0]
-        boost = D(3) if self.has("gen_boost") else ONE
-        return g1.amount * g1.mult * boost
+        return self.gen_production(0)
 
     def catch_up(self, seconds: float, max_steps: int = OFFLINE_MAX_STEPS) -> D:
         """Offline-Fortschritt in wenigen großen Schritten nachrechnen.
@@ -474,10 +506,12 @@ class Game:
         if not self.upgrades:
             return
         if self.can_infinity():
-            # An der Grenze nichts zurücksetzen: sonst wäre die Unendlichkeit verloren.
-            if self.auto_on("infinity"):
+            if self.auto_on("infinity") and self.auto_infinity_ready():
                 self.infinity()
-            return
+                return
+            if not self.broken():
+                # An der Grenze nichts zurücksetzen: sonst wäre die Unendlichkeit verloren.
+                return
         if self.auto_on("promote"):
             key = self.auto_promote_choice()
             if key:
@@ -492,6 +526,12 @@ class Game:
             self.ascend_all()
         if self.auto_on("buy"):
             self.buy_all()
+
+    def auto_infinity_ready(self) -> bool:
+        """Vor dem Grenzbruch sofort, danach erst bei genug UP-Gewinn."""
+        if not self.broken():
+            return True
+        return self.up_gain() >= self.up * D(repr(self.auto.get("infinity_factor", 1.0)))
 
     def auto_promote_choice(self) -> str | None:
         """Der Bonus mit dem niedrigsten Level, falls er genug Level gewinnt."""
@@ -658,7 +698,29 @@ class Game:
         gain = UP_BASE * (1 + len(done))
         if self.has("up_mult"):
             gain *= 2
-        return gain
+        gain *= D(2) ** self.rebuy["up_plus"]
+        return floor(gain * self.break_bonus())
+
+    def break_bonus(self) -> D:
+        """UP-Faktor für Punkte über der Grenze (nur nach dem Grenzbruch)."""
+        if not self.broken() or self.score <= INF_LIMIT:
+            return ONE
+        return (log10(self.score) / LOG_INF_LIMIT) ** BREAK_UP_POWER
+
+    def rebuy_cost(self, key: str) -> D:
+        r = REBUY_BY_KEY[key]
+        n = self.rebuy[key]
+        return r.base_cost * r.cost_factor ** n * REBUY_GROWTH ** (n * (n - 1) // 2)
+
+    def can_buy_rebuy(self, key: str) -> bool:
+        return self.broken() and self.up >= self.rebuy_cost(key)
+
+    def buy_rebuy(self, key: str) -> bool:
+        if key not in REBUY_BY_KEY or not self.can_buy_rebuy(key):
+            return False
+        self.up -= self.rebuy_cost(key)
+        self.rebuy[key] += 1
+        return True
 
     def _reset_infinity(self) -> None:
         self.p_mult = ONE
@@ -738,6 +800,7 @@ class Game:
             "challenge": self.challenge,
             "challenges_done": sorted(self.challenges_done),
             "auto": self.auto,
+            "rebuy": self.rebuy,
             "best_score": str(self.best_score),
             "total_time": self.total_time,
             "run_time": self.run_time,
@@ -762,6 +825,8 @@ class Game:
             gens[i] = Generator(i, amount=D(gd["amount"]), bought=int(gd["bought"]))
         auto = default_auto()
         auto.update({k: v for k, v in d.get("auto", {}).items() if k in auto})
+        rebuy = new_rebuy()
+        rebuy.update({k: int(v) for k, v in d.get("rebuy", {}).items() if k in rebuy})
         challenge = d.get("challenge")
         return cls(
             score=D(d["score"]),
@@ -779,6 +844,7 @@ class Game:
             challenge=challenge if challenge in CHALLENGE_BY_KEY else None,
             challenges_done={c for c in d.get("challenges_done", []) if c in CHALLENGE_BY_KEY},
             auto=auto,
+            rebuy=rebuy,
             best_score=D(d["best_score"]),
             total_time=float(d["total_time"]),
             run_time=float(d["run_time"]),

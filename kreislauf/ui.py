@@ -19,7 +19,7 @@ from .game import (
     promotion_effects,
     promotion_xp_for,
 )
-from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, UPGRADE_BY_KEY, UPGRADES
+from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
 from .numbers import NUM_WIDTH, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
 
 AUTOSAVE_SECONDS = 30
@@ -46,7 +46,7 @@ GLOBAL_HELP = "[Tab] Ansicht  [b] alles kaufen  [A] alle Ascensions  [p] Prestig
 VIEWS = [
     ("ringe", "Ringe", "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [a] Ascension"),
     ("befoerderung", "Beförderung", "[1-4]/[↑↓] Bonus wählen  [Enter] befördern (2× drücken)"),
-    ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen"),
+    ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
     ("automatik", "Automatik", "[1-5]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
@@ -55,6 +55,7 @@ VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
 
 PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9]
+INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
 
 # key, Name, zugehöriges Upgrade
 AUTOMATIONS = [
@@ -173,7 +174,7 @@ class App:
         return {
             "ringe": len(self.game.unlocked_rings()),
             "befoerderung": len(PROMOTIONS),
-            "upgrades": len(UPGRADES),
+            "upgrades": len(UPGRADES) + (len(REBUYS) if self.game.broken() else 0),
             "generatoren": len(self.game.gens),
             "herausforderungen": len(CHALLENGES),
             "automatik": len(AUTOMATIONS),
@@ -292,10 +293,14 @@ class App:
 
     # Upgrades
     def _key_upgrades(self, key: int) -> None:
+        g = self.game
+        i = self.sel["upgrades"]
+        if i >= len(UPGRADES):
+            self._key_rebuy(key, REBUYS[i - len(UPGRADES)])
+            return
         if not self._enter(key):
             return
-        g = self.game
-        u = UPGRADES[self.sel["upgrades"]]
+        u = UPGRADES[i]
         if u.key in g.upgrades:
             self.flash(f"{u.name} ist schon gekauft")
         elif not all(r in g.upgrades for r in u.requires):
@@ -305,6 +310,19 @@ class App:
             self.flash(f"Nicht genug UP ({plain(u.cost)} benötigt)")
         else:
             self.flash(f"{u.name} gekauft!")
+
+    def _key_rebuy(self, key: int, rb) -> None:
+        g = self.game
+        if self._enter(key):
+            if g.buy_rebuy(rb.key):
+                self.flash(f"{rb.name} gekauft – jetzt Stufe {g.rebuy[rb.key]}")
+            else:
+                self.flash(f"Nicht genug UP ({plain(g.rebuy_cost(rb.key))} benötigt)")
+        elif key == ord("m"):
+            n = 0
+            while g.buy_rebuy(rb.key):
+                n += 1
+            self.flash(f"{rb.name}: {n}× gekauft" if n else "Nicht genug UP")
 
     # Generatoren
     def _key_generatoren(self, key: int) -> None:
@@ -366,6 +384,11 @@ class App:
                 g.auto["prestige_factor"] = PRESTIGE_FACTORS[idx]
             elif name == "promote":
                 g.auto["promote_levels"] = max(1, min(20, int(g.auto["promote_levels"]) + step))
+            elif name == "infinity" and g.broken():
+                cur = g.auto["infinity_factor"]
+                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
+                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
+                g.auto["infinity_factor"] = INFINITY_FACTORS[idx]
 
     # Globale Aktionen
     def _prestige(self) -> None:
@@ -420,7 +443,7 @@ class App:
 
         # Zeile 0: Titel und Punkte
         self.put(0, 1, "KREISLAUF IDLE", bold)
-        if g.can_infinity():
+        if g.can_infinity() and not g.broken():
             rate = f"{'(Grenze erreicht)':<{NUM_WIDTH + 4}}"
         else:
             rate = f"(+{fmt(g.income_per_second())}/s)"
@@ -435,12 +458,14 @@ class App:
 
         # Zeile 2: Prestige / Unendlichkeit
         x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent())}   ")
-        if g.can_infinity():
+        if g.can_infinity() and not g.broken():
             self.put(2, x, f"[u] UNENDLICHKEIT → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
         elif g.score >= PRESTIGE_MIN:
             m, e = g.prestige_gain()
             attr = self.color("ok") | bold if g.can_prestige() else dim
-            self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + g.modifiers().exp_add)}", attr)
+            x = self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + g.modifiers().exp_add)}", attr)
+            if g.can_infinity():
+                self.put(2, x + 3, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
         else:
             pct = 0.0
             if g.score > 1:
@@ -484,7 +509,7 @@ class App:
         w = self.scr.getmaxyx()[1]
         dim = curses.A_DIM
         mods = g.modifiers()
-        bar_w = max(6, min(20, w - 96))
+        bar_w = max(6, min(20, w - 101))
         nw = NUM_WIDTH
         # Spaltenüberschrift mit denselben Breiten wie die Zeilen
         head = (
@@ -554,10 +579,14 @@ class App:
         dim = curses.A_DIM
         self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP    pro Unendlichkeit: +{fmt(g.up_gain())} UP", curses.A_BOLD)
         y += 2
-        first, n = self.scroll(y, bottom, len(UPGRADES))
+        first, n = self.scroll(y, bottom, self.view_size())
         for i in range(first, first + n):
-            u = UPGRADES[i]
             sel = i == self.sel["upgrades"]
+            if i >= len(UPGRADES):
+                self.draw_rebuy(y, REBUYS[i - len(UPGRADES)], sel)
+                y += 1
+                continue
+            u = UPGRADES[i]
             x = self.cursor(y, sel)
             if u.key in g.upgrades:
                 x = self.put(y, x, f"✔ {u.name:<20} {'gekauft':<{NUM_WIDTH + 3}}  ", self.color("ok"))
@@ -572,6 +601,15 @@ class App:
                 continue
             self.put(y, x, u.desc, dim)
             y += 1
+
+    def draw_rebuy(self, y: int, rb, sel: bool) -> None:
+        g = self.game
+        n = g.rebuy[rb.key]
+        cost = g.rebuy_cost(rb.key)
+        x = self.cursor(y, sel)
+        attr = self.color("ok") | curses.A_BOLD if g.up >= cost else 0
+        x = self.put(y, x, f"↻ {rb.name:<14} Stufe {n:>4} {fmt(cost)} UP  ", attr)
+        self.put(y, x, rb.desc, curses.A_DIM)
 
     def draw_generatoren(self, y: int, bottom: int) -> None:
         g = self.game
@@ -632,6 +670,11 @@ class App:
                 self.put(y, x + 2, f"wenn neuer Prestige-Mult ≥ ×{fmt(g.auto['prestige_factor'])} × aktueller   [+/-]")
             elif name == "promote":
                 self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>2} Level gewinnt   [+/-]")
+            elif name == "infinity":
+                if g.broken():
+                    self.put(y, x + 2, f"wenn UP-Gewinn ≥ ×{fmt(g.auto['infinity_factor'])} × aktuelle UP   [+/-]")
+                else:
+                    self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
             y += 1
 
     def bar(self, progress: float, speed: float, width: int) -> str:

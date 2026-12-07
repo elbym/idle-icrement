@@ -31,16 +31,16 @@ def log10(x: Decimal) -> Decimal:
 # Jede Zahl belegt immer NUM_WIDTH Zeichen, jede Stelle steht in derselben
 # Spalte, damit beim Hochzählen nichts springt:
 #
-#     "  1,000    "      "  0,100    "      " 17,800    "
-#     "999,999    "      "  1,000e  3"      "  9,575e 47"
+#     "  1,000     "      "  0,100     "      " 17,800     "
+#     "999,999     "      "  1,000e   3"      "  9,575e  47"
 #
 # Aufbau: 3 Stellen vor dem Komma (rechtsbündig), Komma, 3 Nachkommastellen,
-# dann ein 4 Zeichen breites Exponentenfeld ("e" + 3 Stellen, rechtsbündig,
-# bei Zahlen unter 1000 leer). Exponenten ab 1000 verbreitern das Feld.
+# dann ein 5 Zeichen breites Exponentenfeld ("e" + 4 Stellen, rechtsbündig,
+# bei Zahlen unter 1000 leer). Erst Exponenten ab 10000 verbreitern das Feld.
 
 INT_DIGITS = 3
 FRAC_DIGITS = 3
-EXP_WIDTH = 4
+EXP_WIDTH = 5
 NUM_WIDTH = INT_DIGITS + 1 + FRAC_DIGITS + EXP_WIDTH
 _QUANT = Decimal(1).scaleb(-FRAC_DIGITS)  # 0.001
 
