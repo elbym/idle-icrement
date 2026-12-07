@@ -134,7 +134,8 @@ In den einzelnen Ansichten:
   Auto-Unendlichkeit wartet nach dem Grenzbruch, bis der UP-Gewinn mindestens das
   eingestellte Vielfache der vorhandenen UP erreicht (Standard ×1).
 - **Chronik und Schatten** (zwei Upgrades für 2 und 25 UP): Die Chronik schaltet die
-  Ansicht „Verlauf“ frei. Sie zeigt deinen Fortschritt als Kurve über die Spielzeit,
+  Ansicht „Verlauf“ frei. Sie zeigt deinen Fortschritt als Kurve über die Spielzeit
+  (y-Achse logarithmisch, damit frühe und späte Phase gleich gut lesbar sind),
   mit Marken für erstes Prestige (P), erste Beförderung (B), erste Unendlichkeit (∞),
   alle Herausforderungen (H) und Grenzbruch (G). Aufgezeichnet wird von Anfang an,
   auch vor dem Kauf.

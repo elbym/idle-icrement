@@ -563,3 +563,10 @@ class ChronikTest(unittest.TestCase):
         self.assertEqual(rows[2][0][1], 0)      # unten links gezeichnet
         self.assertEqual(rows[0][9][1], 0)      # oben rechts gezeichnet
         self.assertEqual(rows[0][0], (" ", -1))  # oben links leer
+
+    def test_log_ticks(self):
+        from kreislauf.diagramm import log_ticks
+        self.assertEqual(log_ticks(0, 3500), [0, 1, 10, 100, 1000])
+        self.assertEqual(log_ticks(400, 3500), [500, 1000, 2000])       # zu wenig → 1-2-5
+        self.assertEqual(log_ticks(400, 3500, min_ticks=2), [1000, 3000])
+        self.assertEqual(log_ticks(450, 520), [500])                   # notfalls weniger

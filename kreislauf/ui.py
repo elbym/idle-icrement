@@ -11,7 +11,7 @@ import curses
 import time
 
 from .chronik import EVENTS, plain_lead, reference
-from .diagramm import interpolate, plot
+from .diagramm import interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
     PRESTIGE_MIN,
     PROMOTION_MIN,
@@ -553,12 +553,16 @@ class App:
         visible = [v for t, v in mine_pts if t >= t0]
         if ref:
             visible += [ref.value_at(t0), ref.value_at(min(t1, ref.duration))]
+        # Logarithmische y-Achse: frühe und späte Phase sind gleich gut lesbar
         v0 = min(visible) if span else 0.0
-        v1 = max(visible) * 1.05 + 1
+        v1 = max(visible)
+        l0 = log_scale(v0)
+        l1 = log_scale(v1) + 0.03 * (log_scale(v1) - l0) + 1e-9
+        series = [log_series(f) for f in series]
 
         # Legende
         x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
-        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   Zeitraum: {name}", dim)
+        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {name}", dim)
         x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
         if ref:
             self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
@@ -569,7 +573,7 @@ class App:
         cw = max(10, w - left - side - 3)
         top = y + 3
         ch = max(3, bottom - top - 3)
-        rows = plot(series, cw, ch, t0, t1, v0, v1)
+        rows = plot(series, cw, ch, t0, t1, l0, l1)
         mine_idx = len(series) - 1
         for r, row in enumerate(rows):
             for c, (char, owner) in enumerate(row):
@@ -577,8 +581,14 @@ class App:
                     attr = self.color("ok") | curses.A_BOLD if owner == mine_idx else dim
                     self.put(top + r, left + c, char, attr)
         # Achsen
-        for r, val in ((0, v1), (ch // 2, (v0 + v1) / 2), (ch - 1, v0)):
-            self.put(top + r, 0, f"{val:>7.0f} ┤", dim)
+        used = set()
+        for val in log_ticks(v0, v1):
+            r = round((1 - (log_scale(val) - l0) / (l1 - l0)) * (ch - 1))
+            if 0 <= r < ch and not used & {r - 1, r, r + 1}:  # Beschriftungen nicht aneinanderkleben
+                used.add(r)
+                self.put(top + r, 0, f"{val:>7.0f} ┤", dim)
+        if not used & {0, 1}:  # oberen Rand mit dem Höchstwert beschriften
+            self.put(top, 0, f"{v1:>7.0f} ┤", dim)
         self.put(top + ch, left - 1, "└" + "─" * cw, dim)
         for frac, align in ((0.0, "<"), (0.5, "^"), (1.0, ">")):
             label = self._clock(t0 + (t1 - t0) * frac)

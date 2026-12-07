@@ -6,6 +6,7 @@ Jedes Zeichen ist ein Raster aus 2 × 4 Punkten. Ein Diagramm mit
 
 from __future__ import annotations
 
+import math
 from typing import Callable
 
 # Bit des Braille-Punkts an (Spalte dx, Zeile dy) innerhalb eines Zeichens
@@ -72,3 +73,31 @@ def interpolate(points: list[tuple[float, float]]) -> Series:
             return vb
         return va + (vb - va) * (t - ta) / (tb - ta)
     return f
+
+
+# --- Logarithmische Achse ------------------------------------------------------
+#
+# Werte ab 0 sind erlaubt, deshalb wird log10(1 + v) aufgetragen.
+
+def log_scale(v: float) -> float:
+    return math.log10(1.0 + max(0.0, v))
+
+
+def log_series(f: Series) -> Series:
+    def g(t: float) -> float | None:
+        v = f(t)
+        return None if v is None else log_scale(v)
+    return g
+
+
+def log_ticks(v0: float, v1: float, min_ticks: int = 3) -> list[float]:
+    """Runde Beschriftungswerte im Bereich [v0, v1]: 10er-Potenzen, bei Bedarf auch 2er und 5er."""
+    for steps in ((1,), (1, 3), (1, 2, 5)):
+        ticks = [0.0] if v0 <= 0 else []
+        p = 1.0
+        while p <= v1:
+            ticks += [p * s for s in steps if v0 <= p * s <= v1]
+            p *= 10
+        if len(ticks) >= min_ticks:
+            break
+    return ticks
