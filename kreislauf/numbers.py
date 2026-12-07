@@ -34,7 +34,7 @@ def fmt(x: Decimal, digits: int = 2) -> str:
     if x < 0:
         return "-" + fmt(-x, digits)
     if x < D("1e6"):
-        if x >= 1000:
+        if x >= 1000 or x == x.to_integral_value():
             return str(int(x))
         return f"{float(x):.{digits}f}"
     exp = x.adjusted()

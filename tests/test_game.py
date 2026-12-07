@@ -4,7 +4,8 @@ import unittest
 
 import json
 
-from kreislauf.game import PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
+from kreislauf.game import PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
+from kreislauf.infinity import INF_LIMIT
 from kreislauf.numbers import D, fmt
 
 
@@ -109,7 +110,7 @@ class PrestigeTests(unittest.TestCase):
         self.assertEqual(g.score, 0)
         self.assertEqual(g.rings[0].level, 5)
         self.assertEqual(g.p_mult, D(2) ** 6)
-        self.assertEqual(g.p_exp, D(1) + D(6) / 200)
+        self.assertEqual(g.p_exp, D(1) + D(6) / PRESTIGE_EXP_DIV)
         # gleicher Wert bringt danach nichts mehr
         g.score = D("1e15")
         self.assertFalse(g.can_prestige())
@@ -167,6 +168,7 @@ class NumberTests(unittest.TestCase):
 
     def test_fmt(self):
         self.assertEqual(fmt(D("12.5")), "12.50")
+        self.assertEqual(fmt(D(37)), "37")
         self.assertEqual(fmt(D(123456)), "123456")
         self.assertEqual(fmt(D("9.999e9")), "1.00e10")
 
@@ -215,3 +217,171 @@ class SaveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InfinityTests(unittest.TestCase):
+    def at_limit(self, **kw) -> Game:
+        g = Game(**kw)
+        g.score = INF_LIMIT
+        return g
+
+    def test_score_capped(self):
+        g = Game(score=INF_LIMIT / 2, p_mult=D("1e307"))
+        g.tick(10)
+        self.assertEqual(g.score, INF_LIMIT)
+        self.assertTrue(g.can_infinity())
+        self.assertEqual(g.income_per_second(), 0)
+
+    def test_infinity_resets_and_keeps(self):
+        g = self.at_limit(p_mult=D("1e50"))
+        g.promo_xp["tempo"] = 100
+        g.upgrades.add("gens")
+        g.gens[0].bought, g.gens[0].amount = 2, D(50)
+        g.energy = D(1000)
+        g.rings[0].level = 50
+        self.assertEqual(g.infinity(), 1)
+        self.assertEqual(g.up, 1)
+        self.assertEqual(g.infinities, 1)
+        self.assertEqual(g.score, 0)
+        self.assertEqual(g.p_mult, 1)
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertEqual(g.promo_xp["tempo"], 100)  # bleibt
+        self.assertEqual(g.gens[0].amount, 50)      # bleibt
+        self.assertEqual(g.energy, 1000)            # bleibt
+
+    def test_no_infinity_below_limit(self):
+        g = Game(score=INF_LIMIT / 10)
+        self.assertEqual(g.infinity(), 0)
+
+    def test_upgrade_needs_prerequisite_and_up(self):
+        g = Game(up=D(100))
+        self.assertFalse(g.buy_upgrade("auto_asc"))  # braucht auto_buy
+        self.assertTrue(g.buy_upgrade("auto_buy"))
+        self.assertTrue(g.buy_upgrade("auto_asc"))
+        self.assertEqual(g.up, 98)
+        self.assertFalse(g.buy_upgrade("auto_buy"))  # schon gekauft
+        g.up = D(0)
+        self.assertFalse(g.buy_upgrade("exp1"))
+
+    def test_upgrade_effects(self):
+        g = Game()
+        speed, exp = g.modifiers().speed, g.exponent()
+        g.upgrades |= {"speed1", "exp1", "asc_plus"}
+        self.assertAlmostEqual(g.modifiers().speed, speed * 1.5)
+        self.assertEqual(g.exponent(), exp + D("0.01"))
+        self.assertEqual(g.modifiers().asc_power, 12)
+
+    def test_auto_buy_runs_in_tick(self):
+        g = Game(score=D(1000))
+        g.upgrades.add("auto_buy")
+        g.tick(0.01)
+        self.assertGreater(g.rings[0].level, 5)
+        g2 = Game(score=D(1000))
+        g2.upgrades.add("auto_buy")
+        g2.auto["buy"] = False
+        g2.tick(0.01)
+        self.assertEqual(g2.rings[0].level, 5)
+
+    def test_auto_prestige_respects_factor(self):
+        g = Game(score=D("1e12"), p_mult=D(2))  # neuer Mult 8 = 4× aktueller
+        g.upgrades |= {"auto_prestige"}
+        g.auto["prestige_factor"] = 10.0
+        g.automate()
+        self.assertEqual(g.prestiges, 0)
+        g.auto["prestige_factor"] = 3.0
+        g.automate()
+        self.assertEqual(g.prestiges, 1)
+
+    def test_auto_infinity(self):
+        g = self.at_limit()
+        g.upgrades.add("auto_infinity")
+        g.automate()
+        self.assertEqual(g.infinities, 1)
+
+    def test_automation_waits_at_limit(self):
+        g = self.at_limit(p_mult=PROMOTION_MIN * 1000)
+        g.upgrades |= {"auto_buy", "auto_asc", "auto_prestige", "auto_promote"}
+        g.automate()
+        self.assertTrue(g.can_infinity())  # kein Reset durch Prestige/Beförderung
+        self.assertEqual(g.promotions, 0)
+        self.assertEqual(g.prestiges, 0)
+
+    def test_generators(self):
+        g = Game(up=D(10))
+        self.assertFalse(g.buy_generator(0))  # noch nicht freigeschaltet
+        g.upgrades.add("gens")
+        self.assertTrue(g.buy_generator(0))
+        self.assertTrue(g.buy_generator(1))
+        self.assertEqual(g.up, 10 - 1 - 5)
+        g.tick(1.0)
+        self.assertGreater(g.energy, 0)
+        self.assertGreater(g.gens[0].amount, 1)     # G2 erzeugt G1
+        self.assertGreater(g.energy_effect(), 1)
+        gain_with = g.ring_gain(g.rings[0])
+        g.energy = D(0)
+        self.assertGreater(gain_with, g.ring_gain(g.rings[0]))
+
+
+class ChallengeTests(unittest.TestCase):
+    def test_start_needs_upgrade(self):
+        g = Game()
+        self.assertFalse(g.start_challenge("fuenf"))
+        g.upgrades.add("challenges")
+        self.assertTrue(g.start_challenge("fuenf"))
+        self.assertFalse(g.start_challenge("kurz"))  # nur eine gleichzeitig
+
+    def test_fuenf_limits_rings_and_completes(self):
+        g = Game()
+        g.upgrades.add("challenges")
+        g.start_challenge("fuenf")
+        for r in g.rings:
+            r.level = 20
+        self.assertEqual(len(g.unlocked_rings()), 5)
+        speed = g.modifiers().speed
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertIn("fuenf", g.challenges_done)
+        self.assertIsNone(g.challenge)
+        self.assertEqual(g.max_rings(), 10)
+        self.assertAlmostEqual(g.modifiers().speed, speed * 1.5)
+        self.assertEqual(g.up_gain(), 2)
+
+    def test_kurz_and_teuer_rules(self):
+        g = Game()
+        g.upgrades.add("challenges")
+        g.start_challenge("kurz")
+        self.assertEqual(g.rings[0].cap, 50)
+        g.abort_challenge()
+        self.assertEqual(g.rings[0].cap, 100)
+        g.start_challenge("teuer")
+        self.assertEqual(g.rings[0].cost_ratio, D("1.28"))
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertEqual(g.rings[0].cost_ratio, D("1.16"))
+
+    def test_ohne_bef(self):
+        g = Game(p_mult=PROMOTION_MIN * 1000)
+        g.promo_xp["tempo"] = 1000
+        g.upgrades.add("challenges")
+        g.start_challenge("ohne_bef")
+        g.p_mult = PROMOTION_MIN * 1000
+        self.assertEqual(g.modifiers().speed, 1.0)
+        self.assertEqual(g.promotion_xp_gain(), 0)
+        self.assertFalse(g.promote("ertrag"))
+
+    def test_save_roundtrip_v3(self):
+        g = Game(up=D(42), infinities=3)
+        g.upgrades |= {"auto_buy", "gens"}
+        g.gens[2].bought, g.gens[2].amount = 4, D("1.5e9")
+        g.challenges_done.add("kurz")
+        g.challenge = "teuer"
+        g.apply_rules()
+        g.auto["prestige_factor"] = 50.0
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.up, 42)
+        self.assertEqual(h.upgrades, {"auto_buy", "gens"})
+        self.assertEqual(h.gens[2].amount, D("1.5e9"))
+        self.assertEqual(h.challenge, "teuer")
+        self.assertEqual(h.challenges_done, {"kurz"})
+        self.assertEqual(h.auto["prestige_factor"], 50.0)
+        self.assertEqual(h.rings[0].cost_ratio, D("1.28"))  # Regeln wieder aktiv

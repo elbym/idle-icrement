@@ -12,20 +12,32 @@ Kern-Mechanik:
   * Prestige: Setzt Punkte und Ringe zurück, gibt dauerhaft Mult + Exponent.
   * Beförderung: Setzt zusätzlich Prestige zurück, gibt Erfahrung für einen
     von vier dauerhaften Boni.
+  * Unendlichkeit: Bei 1.79e308 endet der Durchlauf. Setzt Ringe und Prestige
+    zurück (Beförderungs-Erfahrung, Generatoren und Energie bleiben) und gibt
+    Unendlichkeits-Punkte (UP) für Upgrades, Generatoren und Herausforderungen.
 
 Alle Boni, die Ringe beeinflussen, werden in ``Game.modifiers()`` gesammelt.
 """
 
 from __future__ import annotations
 
+import heapq
 import json
 import os
 import time
 from dataclasses import dataclass, field
 
+from .infinity import (
+    CHALLENGE_BY_KEY,
+    ENERGY_POWER,
+    GEN_MULT_PER_BUY,
+    GENERATORS,
+    INF_LIMIT,
+    UPGRADE_BY_KEY,
+)
 from .numbers import D, ONE, ZERO, floor, log10
 
-SAVE_VERSION = 2
+SAVE_VERSION = 3
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -46,7 +58,7 @@ UNLOCK_LEVEL = 10        # nächster Ring wird bei Level 10 des vorigen freigesc
 BASE_CAP = 100           # Level-Obergrenze vor der ersten Ascension
 CAP_PER_ASC = 10         # +10 Level-Obergrenze pro Ascension
 COST_RATIO_PER_ASC = D("0.1")
-BASE_MULT_GAIN = D("0.05")
+BASE_MULT_GAIN = D("0.08")
 ASC_POWER = 10.0
 
 # Meilensteine: gekaufte Level eines Rings im aktuellen Prestige-Durchlauf
@@ -57,7 +69,7 @@ MILESTONE_SPEED = 1.5
 
 PRESTIGE_MIN = D("1e10")
 PRESTIGE_BASE = D(2)     # Prestige-Mult = 2 ^ (log10(Punkte) - 9)
-PRESTIGE_EXP_DIV = D(200)  # Exponent = 1 + (log10(Punkte) - 9) / 200
+PRESTIGE_EXP_DIV = D(130)  # Exponent = 1 + (log10(Punkte) - 9) / 130
 
 # Beförderung: ab Prestige-Mult ×1e8 (aktuell oder beim nächsten Prestige)
 PROMOTION_MIN = D("1e8")
@@ -71,6 +83,8 @@ PROMOTIONS = [
     ("verstaerker", "Verstärker", "verstärkt die drei anderen Boni"),
 ]
 PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
+
+UP_BASE = D(1)
 
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
@@ -110,9 +124,12 @@ def promotion_effects(levels: dict[str, int]) -> dict[str, float]:
 
 @dataclass
 class Modifiers:
-    gain: D = ONE          # Faktor auf den Mult-Zuwachs
-    speed: float = 1.0     # Faktor auf Runden/s
-    asc_power: D = D(10)   # Faktor pro Ascension
+    gain: D = ONE            # Faktor auf den Mult-Zuwachs
+    speed: float = 1.0       # Faktor auf Runden/s
+    asc_power: D = D(10)     # Faktor pro Ascension
+    milestone: float = MILESTONE_SPEED
+    exp_add: D = ZERO        # Summand auf den Exponenten
+    p_mult: D = ONE          # Faktor auf den Prestige-Mult
 
 
 @dataclass
@@ -124,6 +141,10 @@ class Ring:
     progress: float = 0.0
     cost_base: D = ZERO  # Kosten des ersten Levels in der aktuellen Ascension
     bought: int = 0      # gekaufte Level in diesem Prestige-Durchlauf
+    # Regeln, die Herausforderungen ändern (werden nicht gespeichert)
+    cap_base: int = BASE_CAP
+    cap_step: int = CAP_PER_ASC
+    ratio_add: D = ZERO
 
     def __post_init__(self) -> None:
         if self.cost_base == 0:
@@ -147,11 +168,11 @@ class Ring:
 
     @property
     def cap(self) -> int:
-        return BASE_CAP + CAP_PER_ASC * self.asc
+        return self.cap_base + self.cap_step * self.asc
 
     @property
     def cost_ratio(self) -> D:
-        return RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc
+        return RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc + self.ratio_add
 
     @property
     def cost(self) -> D:
@@ -162,19 +183,8 @@ class Ring:
         return milestones_for(self.bought)
 
     @property
-    def milestone_mult(self) -> float:
-        return MILESTONE_SPEED ** self.milestones
-
-    @property
     def next_milestone(self) -> int:
         return next_milestone(self.bought)
-
-    def base_speed(self) -> float:
-        """Runden pro Sekunde ohne globale Boni (inkl. Meilensteine)."""
-        return RING_DEFS[self.index][3] * self.level * self.milestone_mult
-
-    def base_gain(self, asc_power: D) -> D:
-        return BASE_MULT_GAIN * asc_power ** self.asc
 
     @property
     def at_cap(self) -> bool:
@@ -222,6 +232,42 @@ def new_promo_xp() -> dict[str, int]:
 
 
 @dataclass
+class Generator:
+    index: int
+    amount: D = ZERO   # aktuelle Anzahl (gekauft + erzeugt)
+    bought: int = 0
+
+    @property
+    def name(self) -> str:
+        return GENERATORS[self.index].name
+
+    @property
+    def cost(self) -> D:
+        g = GENERATORS[self.index]
+        return g.base_cost * g.cost_factor ** self.bought
+
+    @property
+    def mult(self) -> D:
+        return GEN_MULT_PER_BUY ** self.bought
+
+
+def new_generators() -> list[Generator]:
+    return [Generator(i) for i in range(len(GENERATORS))]
+
+
+def default_auto() -> dict:
+    return {
+        "buy": True,
+        "asc": True,
+        "prestige": True,
+        "prestige_factor": 10.0,   # Prestige, wenn neuer Mult ≥ Faktor × aktueller
+        "promote": True,
+        "promote_levels": 1,       # mindestens so viele Level Gewinn
+        "infinity": True,
+    }
+
+
+@dataclass
 class Game:
     score: D = ZERO
     rings: list[Ring] = field(default_factory=new_rings)
@@ -230,34 +276,87 @@ class Game:
     prestiges: int = 0
     promo_xp: dict[str, int] = field(default_factory=new_promo_xp)
     promotions: int = 0
+    # Unendlichkeit
+    up: D = ZERO
+    infinities: int = 0
+    upgrades: set[str] = field(default_factory=set)
+    gens: list[Generator] = field(default_factory=new_generators)
+    energy: D = ZERO
+    challenge: str | None = None
+    challenges_done: set[str] = field(default_factory=set)
+    auto: dict = field(default_factory=default_auto)
+    # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
-    run_time: float = 0.0
+    run_time: float = 0.0          # seit letztem Prestige
+    inf_time: float = 0.0          # seit letzter Unendlichkeit
+    fastest_inf: float = 0.0
     last_saved: float = field(default_factory=time.time)
 
+    def __post_init__(self) -> None:
+        self.apply_rules()
+
+    # --- Regeln aus Herausforderungen ---------------------------------------
+    def apply_rules(self) -> None:
+        ratio = D("-0.02") if "teuer" in self.challenges_done else ZERO
+        if self.challenge == "teuer":
+            ratio += D("0.1")
+        short = self.challenge == "kurz"
+        for r in self.rings:
+            r.ratio_add = ratio
+            r.cap_base = 50 if short else BASE_CAP
+            r.cap_step = 5 if short else CAP_PER_ASC
+
     # --- Boni -----------------------------------------------------------------
+    def has(self, upgrade: str) -> bool:
+        return upgrade in self.upgrades
+
     def promo_levels(self) -> dict[str, int]:
         return {k: promotion_level(xp) for k, xp in self.promo_xp.items()}
 
     def promo_effects(self) -> dict[str, float]:
+        if self.challenge == "ohne_bef":
+            return promotion_effects({})
         return promotion_effects(self.promo_levels())
 
+    def energy_effect(self) -> D:
+        return (ONE + self.energy) ** ENERGY_POWER
+
     def modifiers(self) -> Modifiers:
-        """Sammelt alle globalen Boni (später: Upgrades, Generatoren …)."""
+        """Sammelt alle globalen Boni."""
         eff = self.promo_effects()
+        speed = eff["tempo"]
+        if self.has("speed1"):
+            speed *= 1.5
+        if self.has("inf_speed"):
+            speed *= (1 + self.infinities) ** 0.3
+        if "fuenf" in self.challenges_done:
+            speed *= 1.5
+        asc_power = eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0)
+        exp_add = ZERO
+        if self.has("exp1"):
+            exp_add += D("0.01")
+        if self.has("exp2"):
+            exp_add += D("0.02")
+        p_mult = ONE
+        if self.has("prestige_time"):
+            p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
         return Modifiers(
-            gain=D(repr(eff["ertrag"])),
-            speed=eff["tempo"],
-            asc_power=D(repr(eff["aufstieg"])),
+            gain=D(repr(eff["ertrag"])) * self.energy_effect(),
+            speed=speed,
+            asc_power=D(repr(asc_power)),
+            milestone=1.6 if "kurz" in self.challenges_done else MILESTONE_SPEED,
+            exp_add=exp_add,
+            p_mult=p_mult,
         )
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
-        return r.base_speed() * mods.speed
+        return RING_DEFS[r.index][3] * r.level * mods.milestone ** r.milestones * mods.speed
 
     def ring_gain(self, r: Ring, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
-        return r.base_gain(mods.asc_power) * mods.gain
+        return BASE_MULT_GAIN * mods.asc_power ** r.asc * mods.gain
 
     # --- abgeleitete Werte ------------------------------------------------
     def mult_product(self) -> D:
@@ -266,17 +365,30 @@ class Game:
             prod *= r.mult
         return prod
 
-    def income_per_lap(self) -> D:
-        return (self.mult_product() * self.p_mult) ** self.p_exp
+    def exponent(self, mods: Modifiers | None = None) -> D:
+        mods = mods or self.modifiers()
+        return self.p_exp + mods.exp_add
 
-    def laps_per_second(self) -> float:
-        mods = self.modifiers()
+    def income_per_lap(self, mods: Modifiers | None = None) -> D:
+        mods = mods or self.modifiers()
+        return (self.mult_product() * self.p_mult * mods.p_mult) ** self.exponent(mods)
+
+    def laps_per_second(self, mods: Modifiers | None = None) -> float:
+        mods = mods or self.modifiers()
         return sum(self.ring_speed(r, mods) for r in self.rings)
 
     def income_per_second(self) -> D:
-        return self.income_per_lap() * D(repr(self.laps_per_second()))
+        mods = self.modifiers()
+        if self.score >= INF_LIMIT:
+            return ZERO
+        return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
+
+    def max_rings(self) -> int:
+        return 5 if self.challenge == "fuenf" else len(self.rings)
 
     def is_unlocked(self, i: int) -> bool:
+        if i >= self.max_rings():
+            return False
         if i == 0:
             return True
         r = self.rings[i]
@@ -290,8 +402,9 @@ class Game:
     def tick(self, dt: float) -> None:
         if dt <= 0:
             return
+        self._tick_generators(dt)
         mods = self.modifiers()
-        income = self.income_per_lap()
+        income = self.income_per_lap(mods)
         laps = 0
         for r in self.rings:
             if r.level <= 0:
@@ -303,14 +416,39 @@ class Game:
                 r.mult += self.ring_gain(r, mods) * n
                 laps += n
         if laps:
-            self.score += income * laps
+            self.score = min(self.score + income * laps, INF_LIMIT)
             if self.score > self.best_score:
                 self.best_score = self.score
         self.total_time += dt
         self.run_time += dt
+        self.inf_time += dt
+        self.automate()
+
+    def _tick_generators(self, dt: float) -> None:
+        if not self.has("gens"):
+            return
+        step = D(repr(dt))
+        # von oben nach unten: Generator k erzeugt Generator k-1
+        for k in range(len(self.gens) - 1, 0, -1):
+            g = self.gens[k]
+            if g.amount > 0:
+                self.gens[k - 1].amount += g.amount * g.mult * step
+        g1 = self.gens[0]
+        if g1.amount > 0:
+            boost = D(3) if self.has("gen_boost") else ONE
+            self.energy += g1.amount * g1.mult * boost * step
+
+    def energy_per_second(self) -> D:
+        g1 = self.gens[0]
+        boost = D(3) if self.has("gen_boost") else ONE
+        return g1.amount * g1.mult * boost
 
     def catch_up(self, seconds: float, max_steps: int = OFFLINE_MAX_STEPS) -> D:
-        """Offline-Fortschritt in wenigen großen Schritten nachrechnen."""
+        """Offline-Fortschritt in wenigen großen Schritten nachrechnen.
+
+        Automatisierung läuft dabei mit. Gibt die Punkte-Differenz zurück
+        (0, falls zwischendurch ein Reset passiert ist).
+        """
         seconds = max(0.0, min(seconds, OFFLINE_MAX_SECONDS))
         before = self.score
         if seconds <= 0:
@@ -319,7 +457,52 @@ class Game:
         dt = seconds / steps
         for _ in range(steps):
             self.tick(dt)
-        return self.score - before
+        return max(ZERO, self.score - before)
+
+    # --- Automatisierung --------------------------------------------------------
+    def auto_on(self, name: str) -> bool:
+        upgrade = {
+            "buy": "auto_buy",
+            "asc": "auto_asc",
+            "prestige": "auto_prestige",
+            "promote": "auto_promote",
+            "infinity": "auto_infinity",
+        }[name]
+        return self.has(upgrade) and bool(self.auto.get(name))
+
+    def automate(self) -> None:
+        if not self.upgrades:
+            return
+        if self.can_infinity():
+            # An der Grenze nichts zurücksetzen: sonst wäre die Unendlichkeit verloren.
+            if self.auto_on("infinity"):
+                self.infinity()
+            return
+        if self.auto_on("promote"):
+            key = self.auto_promote_choice()
+            if key:
+                self.promote(key)
+                return
+        if self.auto_on("prestige") and self.can_prestige():
+            mult, _ = self.prestige_gain()
+            if mult >= self.p_mult * D(repr(self.auto["prestige_factor"])):
+                self.prestige()
+                return
+        if self.auto_on("asc"):
+            self.ascend_all()
+        if self.auto_on("buy"):
+            self.buy_all()
+
+    def auto_promote_choice(self) -> str | None:
+        """Der Bonus mit dem niedrigsten Level, falls er genug Level gewinnt."""
+        if not self.promotion_allowed():
+            return None
+        levels = self.promo_levels()
+        key = min(PROMOTION_KEYS, key=lambda k: levels[k])
+        now, after = self.promotion_preview(key)
+        if after - now >= max(1, int(self.auto.get("promote_levels", 1))):
+            return key
+        return None
 
     # --- Kaufen ---------------------------------------------------------------
     def can_buy(self, i: int) -> bool:
@@ -342,16 +525,31 @@ class Game:
         return n
 
     def buy_all(self) -> int:
-        """Kauft immer das günstigste Level, bis nichts mehr bezahlbar ist."""
+        """Kauft immer das günstigste Level, bis nichts mehr bezahlbar ist.
+
+        Nutzt eine Prioritätswarteschlange: Nach einem Kauf wird nur der
+        Preis des gekauften Rings neu berechnet (alter Preis × Kostenfaktor).
+        """
+        heap = [(r.cost, r.index) for r in self.unlocked_rings() if not r.at_cap]
+        heapq.heapify(heap)
+        queued = {i for _, i in heap}
         n = 0
-        while True:
-            options = [r for r in self.unlocked_rings() if not r.at_cap]
-            if not options:
-                break
-            cheapest = min(options, key=lambda r: r.cost)
-            if not self.buy(cheapest.index):
-                break
+        while heap and self.score >= heap[0][0]:
+            cost, i = heapq.heappop(heap)
+            r = self.rings[i]
+            self.score -= cost
+            r.level += 1
+            r.bought += 1
             n += 1
+            if not r.at_cap:
+                heapq.heappush(heap, (cost * r.cost_ratio, i))
+            else:
+                queued.discard(i)
+            # Der Kauf kann den nächsten Ring freischalten
+            j = i + 1
+            if j < len(self.rings) and j not in queued and self.is_unlocked(j) and not self.rings[j].at_cap:
+                heapq.heappush(heap, (self.rings[j].cost, j))
+                queued.add(j)
         return n
 
     def can_ascend(self, i: int) -> bool:
@@ -388,6 +586,7 @@ class Game:
         self.score = ZERO
         self.rings = new_rings()
         self.run_time = 0.0
+        self.apply_rules()
 
     def prestige(self) -> bool:
         if not self.can_prestige():
@@ -400,18 +599,31 @@ class Game:
         return True
 
     # --- Beförderung ------------------------------------------------------------
+    def promotion_allowed(self) -> bool:
+        return self.challenge != "ohne_bef"
+
     def promotion_basis(self) -> D:
         """Der höhere Wert aus aktuellem und nächstem Prestige-Mult."""
         return max(self.p_mult, self.prestige_gain()[0])
 
     def promotion_unlocked(self) -> bool:
-        return self.promotions > 0 or self.promotion_basis() >= PROMOTION_MIN
+        return (
+            self.promotions > 0
+            or self.infinities > 0
+            or any(self.promo_xp.values())
+            or self.promotion_basis() >= PROMOTION_MIN
+        )
 
     def promotion_xp_gain(self) -> int:
         basis = self.promotion_basis()
-        if basis < PROMOTION_MIN:
+        if basis < PROMOTION_MIN or not self.promotion_allowed():
             return 0
-        return int(floor((basis / PROMOTION_MIN) ** PROMOTION_XP_POWER))
+        xp = int(floor((basis / PROMOTION_MIN) ** PROMOTION_XP_POWER))
+        if "ohne_bef" in self.challenges_done:
+            xp *= 2
+        if self.has("keep_promo"):
+            xp *= 3
+        return xp
 
     def promotion_preview(self, key: str) -> tuple[int, int]:
         """(Level jetzt, Level nach Beförderung) für einen Bonus."""
@@ -432,6 +644,81 @@ class Game:
         self._reset_run()
         return True
 
+    # --- Unendlichkeit ------------------------------------------------------------
+    def infinity_unlocked(self) -> bool:
+        return self.infinities > 0 or self.up > 0 or bool(self.upgrades)
+
+    def can_infinity(self) -> bool:
+        return self.score >= INF_LIMIT
+
+    def up_gain(self) -> D:
+        done = set(self.challenges_done)
+        if self.challenge and self.can_infinity():
+            done.add(self.challenge)  # wird mit dieser Unendlichkeit geschafft
+        gain = UP_BASE * (1 + len(done))
+        if self.has("up_mult"):
+            gain *= 2
+        return gain
+
+    def _reset_infinity(self) -> None:
+        self.p_mult = ONE
+        self.p_exp = ONE
+        self.inf_time = 0.0
+        self._reset_run()
+
+    def infinity(self) -> D:
+        """Löst Unendlichkeit aus. Gibt die gewonnenen UP zurück."""
+        if not self.can_infinity():
+            return ZERO
+        if self.challenge:
+            self.challenges_done.add(self.challenge)
+            self.challenge = None
+        gain = self.up_gain()
+        self.up += gain
+        self.infinities += 1
+        if self.fastest_inf == 0 or self.inf_time < self.fastest_inf:
+            self.fastest_inf = self.inf_time
+        self._reset_infinity()
+        return gain
+
+    def can_buy_upgrade(self, key: str) -> bool:
+        u = UPGRADE_BY_KEY[key]
+        return (
+            key not in self.upgrades
+            and all(r in self.upgrades for r in u.requires)
+            and self.up >= u.cost
+        )
+
+    def buy_upgrade(self, key: str) -> bool:
+        if not self.can_buy_upgrade(key):
+            return False
+        self.up -= UPGRADE_BY_KEY[key].cost
+        self.upgrades.add(key)
+        return True
+
+    def buy_generator(self, i: int) -> bool:
+        g = self.gens[i]
+        if not self.has("gens") or self.up < g.cost:
+            return False
+        self.up -= g.cost
+        g.bought += 1
+        g.amount += 1
+        return True
+
+    def start_challenge(self, key: str) -> bool:
+        if not self.has("challenges") or key not in CHALLENGE_BY_KEY or self.challenge:
+            return False
+        self.challenge = key
+        self._reset_infinity()
+        return True
+
+    def abort_challenge(self) -> bool:
+        if not self.challenge:
+            return False
+        self.challenge = None
+        self._reset_infinity()
+        return True
+
     # --- Speichern --------------------------------------------------------------
     def to_dict(self) -> dict:
         return {
@@ -443,15 +730,25 @@ class Game:
             "prestiges": self.prestiges,
             "promo_xp": {k: str(v) for k, v in self.promo_xp.items()},
             "promotions": self.promotions,
+            "up": str(self.up),
+            "infinities": self.infinities,
+            "upgrades": sorted(self.upgrades),
+            "gens": [{"amount": str(g.amount), "bought": g.bought} for g in self.gens],
+            "energy": str(self.energy),
+            "challenge": self.challenge,
+            "challenges_done": sorted(self.challenges_done),
+            "auto": self.auto,
             "best_score": str(self.best_score),
             "total_time": self.total_time,
             "run_time": self.run_time,
+            "inf_time": self.inf_time,
+            "fastest_inf": self.fastest_inf,
             "last_saved": self.last_saved,
         }
 
     @classmethod
     def from_dict(cls, d: dict) -> "Game":
-        # Version 1 kannte noch keine Meilensteine und Beförderungen:
+        # Ältere Versionen kennen manche Felder noch nicht:
         # fehlende Felder bekommen Startwerte.
         rings = new_rings()
         for i, rd in enumerate(d.get("rings", [])[: len(rings)]):
@@ -460,6 +757,12 @@ class Game:
         for k, v in d.get("promo_xp", {}).items():
             if k in promo_xp:
                 promo_xp[k] = int(v)
+        gens = new_generators()
+        for i, gd in enumerate(d.get("gens", [])[: len(gens)]):
+            gens[i] = Generator(i, amount=D(gd["amount"]), bought=int(gd["bought"]))
+        auto = default_auto()
+        auto.update({k: v for k, v in d.get("auto", {}).items() if k in auto})
+        challenge = d.get("challenge")
         return cls(
             score=D(d["score"]),
             rings=rings,
@@ -468,9 +771,19 @@ class Game:
             prestiges=int(d["prestiges"]),
             promo_xp=promo_xp,
             promotions=int(d.get("promotions", 0)),
+            up=D(d.get("up", "0")),
+            infinities=int(d.get("infinities", 0)),
+            upgrades={u for u in d.get("upgrades", []) if u in UPGRADE_BY_KEY},
+            gens=gens,
+            energy=D(d.get("energy", "0")),
+            challenge=challenge if challenge in CHALLENGE_BY_KEY else None,
+            challenges_done={c for c in d.get("challenges_done", []) if c in CHALLENGE_BY_KEY},
+            auto=auto,
             best_score=D(d["best_score"]),
             total_time=float(d["total_time"]),
             run_time=float(d["run_time"]),
+            inf_time=float(d.get("inf_time", d["total_time"])),
+            fastest_inf=float(d.get("fastest_inf", 0.0)),
             last_saved=float(d["last_saved"]),
         )
 

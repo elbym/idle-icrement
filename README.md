@@ -5,7 +5,7 @@ jede Runde bringt Punkte und erhöht den Multiplikator des Rings. Die Zahlen
 wachsen weit über 1e308 hinaus.
 
 Das Spiel ist auf geringe CPU-Last ausgelegt: Es aktualisiert den Bildschirm nur
-4-mal pro Sekunde und schläft dazwischen.
+4-mal pro Sekunde und schläft dazwischen (unter 1 % CPU, auch bei voller Automatik).
 
 ## Starten
 
@@ -29,16 +29,29 @@ Optionen:
 
 | Taste | Aktion |
 |---|---|
-| `Tab` | zwischen den Ansichten „Ringe“ und „Beförderung“ wechseln |
-| `1`–`9`, `0` | Ring wählen und ein Level kaufen (in der Beförderung: `1`–`4` Bonus wählen) |
-| `↑` `↓` | Ring wählen |
-| `Enter` / `Leertaste` | ein Level des gewählten Rings kaufen (in der Beförderung: befördern, zweimal drücken) |
-| `m` | so viele Level wie möglich für den gewählten Ring kaufen |
+In allen Ansichten:
+
+| Taste | Aktion |
+|---|---|
+| `Tab` / `Shift+Tab` | nächste / vorige Ansicht (neue Ansichten erscheinen, sobald sie freigeschaltet sind) |
+| `↑` `↓` | Eintrag wählen |
 | `b` | alles kaufen (immer das günstigste Level zuerst) |
-| `a` / `A` | Ascension für den gewählten Ring / alle bereiten Ringe |
+| `A` | Ascension für alle bereiten Ringe |
 | `p` | Prestige (zweimal drücken zum Bestätigen) |
+| `u` | Unendlichkeit (zweimal drücken zum Bestätigen) |
 | `s` | speichern (zusätzlich automatisch alle 30 s und beim Beenden) |
 | `q` | speichern und beenden |
+
+In den einzelnen Ansichten:
+
+| Ansicht | Tasten |
+|---|---|
+| Ringe | `1`–`9`, `0` Ring wählen und ein Level kaufen · `Enter` ein Level kaufen · `m` maximal kaufen · `a` Ascension |
+| Beförderung | `1`–`4` Bonus wählen · `Enter` befördern (zweimal drücken) |
+| Upgrades | `Enter` Upgrade kaufen |
+| Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
+| Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
+| Automatik | `1`–`5` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern |
 
 ## Spielprinzip
 
@@ -55,7 +68,7 @@ Optionen:
   aber die Level werden teurer.
 - **Prestige** ist ab 1e10 Punkten möglich. Es setzt Punkte und Ringe zurück und
   gibt dafür dauerhaft einen Multiplikator von `2^(log10(Punkte) − 9)` und einen
-  Exponenten von `1 + (log10(Punkte) − 9) / 200`.
+  Exponenten von `1 + (log10(Punkte) − 9) / 130`.
 - **Beförderung** wird ab einem Prestige-Mult von ×1e8 freigeschaltet (aktueller
   Mult oder der Mult, den das nächste Prestige bringen würde). Sie setzt Ringe, Punkte
   **und** Prestige zurück und gibt `(P.Mult / 1e8) ^ 0,3` Erfahrung für **einen** von vier
@@ -67,6 +80,24 @@ Optionen:
   | Tempo | Runden/s aller Ringe × (1 + 0,25 · √L · V) |
   | Aufstiegskraft | Faktor pro Ascension: 10 + 0,3 · L^0,8 · V |
   | Verstärker | V = 1 + 0,06 · √L, verstärkt die drei anderen |
+- **Unendlichkeit:** Bei 1.79e308 Punkten (2^1024) ist ein Durchlauf am Ende, die
+  Punkte wachsen nicht weiter. Mit `u` löst man die Unendlichkeit aus: Ringe und
+  Prestige werden zurückgesetzt. Beförderungs-Erfahrung, Generatoren und Energie
+  bleiben erhalten. Dafür gibt es **Unendlichkeits-Punkte (UP)**, 1 UP plus 1 UP je
+  geschaffter Herausforderung. Damit kauft man:
+  - **Upgrades** (16 Stück, teils mit Voraussetzungen): vor allem Automatisierung
+    (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
+    dazu Exponent, Tempo, Aufstiegskraft und mehr.
+  - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1
+    und so weiter. Jeder Kauf verdoppelt die Leistung. Energie multipliziert den
+    Mult-Zuwachs aller Ringe mit `(1 + Energie)^0,4`.
+  - **Herausforderungen:** ein Durchlauf bis 1.79e308 mit Erschwernis (nur 5 Ringe,
+    keine Beförderungen, Level-Obergrenze 50, teurere Ringe). Jede geschaffte bringt
+    eine dauerhafte Belohnung und +1 UP pro Unendlichkeit.
+- **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
+  auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
+  Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
+  Unendlichkeit nicht verloren geht.
 - **Offline-Fortschritt:** Beim Start wird die Zeit seit dem letzten Speichern
   nachgerechnet, höchstens 24 Stunden.
 
@@ -74,8 +105,8 @@ Optionen:
 
 1. ✅ Ringe, Ascension, Prestige
 2. ✅ Meilensteine, Beförderung mit vier wählbaren Dauer-Boni
-3. Unendlichkeit (bei 1.79e308): Upgrade-Baum, Automatisierung, Generator-Kette
-4. Weitere Ebenen
+3. ✅ Unendlichkeit: Upgrades, Automatisierung, Generator-Kette, Herausforderungen
+4. Grenze durchbrechen (Punkte über 1.79e308) und eine weitere Ebene
 
 ## Tests
 

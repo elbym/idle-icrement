@@ -33,8 +33,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         away = time.time() - game.last_saved
         if away > 10:
+            infs, up = game.infinities, game.up
             gained = game.catch_up(away)
-            message = f"Willkommen zurück! {fmt_time(away)} offline → +{fmt(gained)} Punkte"
+            message = f"Willkommen zurück! {fmt_time(away)} offline"
+            if game.infinities > infs:
+                message += f" → {game.infinities - infs}× Unendlichkeit, +{fmt(game.up - up)} UP"
+            else:
+                message += f" → +{fmt(gained)} Punkte"
     else:
         game = Game()
         message = "Willkommen! Kaufe Level für Rot mit [1] oder [Enter]."
@@ -44,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
         print(message)
         print(f"Punkte: {fmt(game.score)}  (+{fmt(game.income_per_second())}/s)")
         print(f"Prestige: ×{fmt(game.p_mult)} ^{game.p_exp:.4f}  ({game.prestiges}×)")
+        if game.infinity_unlocked():
+            print(f"Unendlichkeiten: {game.infinities}  UP: {fmt(game.up)}")
         return 0
 
     from .ui import run  # curses erst importieren, wenn wirklich gebraucht
