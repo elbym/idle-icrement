@@ -482,3 +482,84 @@ class GrenzbruchTest(unittest.TestCase):
         g.score = D("1e2308")  # 2000 Stellen mehr → nur √2000 ≈ 44,7 zählen
         _, exp = g.prestige_gain()
         self.assertAlmostEqual(float(exp - exp_at_limit), 2000 ** 0.5 / 130, places=4)
+
+
+class ChronikTest(unittest.TestCase):
+    def test_history_records_and_thins_out(self):
+        from kreislauf.chronik import HISTORY_MAX, HISTORY_STEP, History
+        h = History()
+        h.record(0, 1.0)
+        h.record(HISTORY_STEP * 2.5, 2.0)
+        self.assertEqual(h.values, [1.0, 2.0, 2.0])
+        h.record(HISTORY_STEP * (HISTORY_MAX + 5), 3.0)
+        self.assertLessEqual(len(h.values), HISTORY_MAX)
+        self.assertEqual(h.step, HISTORY_STEP * 2)
+        self.assertEqual(h.points()[1][0], HISTORY_STEP * 2)
+
+    def test_game_marks_events_and_records(self):
+        g = Game(score=PRESTIGE_MIN * 10)
+        g.rings[0].level = 10
+        g.tick(1.0)
+        self.assertEqual(len(g.history.values), 1)
+        g.prestige()
+        self.assertIn("prestige", g.events)
+        t = g.events["prestige"]
+        g.score = PRESTIGE_MIN * 1000
+        g.prestige()
+        self.assertEqual(g.events["prestige"], t)  # nur das erste Mal
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertEqual(g.up_total, 1)
+        self.assertIn("infinity", g.events)
+
+    def test_progress_is_monotone_over_infinity(self):
+        g = Game(score=INF_LIMIT, best_score=INF_LIMIT)
+        before = g.progress()
+        g.infinity()
+        self.assertGreater(g.progress(), before)
+
+    def test_reference_lead(self):
+        from kreislauf.chronik import Reference, plain_lead
+        ref = Reference(step=60, values=[0, 10, 20, 30], events={})
+        self.assertEqual(ref.time_for(15), 90)
+        self.assertEqual(ref.lead(60, 15), 30)     # 30 s voraus
+        self.assertEqual(ref.lead(120, 15), -30)
+        self.assertIsNone(ref.lead(200, 99))
+        self.assertEqual(ref.value_at(30), 5)
+        self.assertEqual(plain_lead(30), "gleichauf")
+        self.assertEqual(plain_lead(-3900), "1 h 05 min zurück")
+        self.assertEqual(plain_lead(None), "hinter dir gelassen")
+
+    def test_shipped_reference_is_valid(self):
+        from kreislauf.chronik import EVENTS, reference
+        ref = reference()
+        self.assertGreater(ref.duration, 6 * 3600)
+        self.assertEqual(ref.values, sorted(ref.values))  # Fortschritt steigt nur
+        for key, _ in EVENTS:
+            self.assertIn(key, ref.events)
+
+    def test_save_roundtrip_and_migration(self):
+        g = Game(total_time=500.0)
+        g.history.record(500, 7.0)
+        g.mark("promotion")
+        g.up_total = D(12)
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.history.values, g.history.values)
+        self.assertEqual(h.events, {"promotion": 500.0})
+        self.assertEqual(h.up_total, 12)
+        old = g.to_dict()
+        for k in ("history", "events", "up_total"):
+            del old[k]
+        old["upgrades"] = ["auto_buy", "exp1"]
+        old["up"] = "3"
+        h = Game.from_dict(old)
+        self.assertEqual(h.history.start, 500.0)   # Aufzeichnung beginnt beim Laden
+        self.assertEqual(h.up_total, 5)            # 3 UP + Upgrades für 1 + 1
+
+    def test_plot(self):
+        from kreislauf.diagramm import interpolate, plot
+        rows = plot([interpolate([(0, 0), (10, 10)])], 10, 3, 0, 10, 0, 10)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[2][0][1], 0)      # unten links gezeichnet
+        self.assertEqual(rows[0][9][1], 0)      # oben rechts gezeichnet
+        self.assertEqual(rows[0][0], (" ", -1))  # oben links leer

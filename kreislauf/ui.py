@@ -10,6 +10,8 @@ from __future__ import annotations
 import curses
 import time
 
+from .chronik import EVENTS, plain_lead, reference
+from .diagramm import interpolate, plot
 from .game import (
     PRESTIGE_MIN,
     PROMOTION_MIN,
@@ -50,12 +52,17 @@ VIEWS = [
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
     ("automatik", "Automatik", "[1-5]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
+    ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)"),
 ]
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
 
 PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9]
 INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
+
+# Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
+WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
+EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G"}
 
 # key, Name, zugehöriges Upgrade
 AUTOMATIONS = [
@@ -80,6 +87,7 @@ class App:
         self.confirm_action = ""
         self.confirm_until = 0.0
         self.pairs: dict[str, int] = {}
+        self.window = 0  # Index in WINDOWS
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -159,6 +167,8 @@ class App:
             views.append("herausforderungen")
         if any(g.has(u) for _, _, u in AUTOMATIONS):
             views.append("automatik")
+        if g.has("chronik"):
+            views.append("verlauf")
         return views
 
     def switch_view(self, step: int) -> None:
@@ -178,6 +188,7 @@ class App:
             "generatoren": len(self.game.gens),
             "herausforderungen": len(CHALLENGES),
             "automatik": len(AUTOMATIONS),
+            "verlauf": 1,
         }[self.view]
 
     # --- Eingabe ----------------------------------------------------------
@@ -448,7 +459,12 @@ class App:
         else:
             rate = f"(+{fmt(g.income_per_second())}/s)"
         score = f"Punkte: {fmt(g.score)}  {rate}"
-        self.put(0, max(18, w - len(score) - 2), score, bold)
+        x_score = max(18, w - len(score) - 2)
+        self.put(0, x_score, score, bold)
+        lead = self.shadow_lead()
+        if lead is not False and x_score > 50:
+            attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
+            self.put(0, 20, f"Schatten: {plain_lead(lead):<22}", attr)
 
         # Zeile 1: Ansichten
         x = 1
@@ -493,6 +509,118 @@ class App:
         self.put(h - 2, 1, VIEW_HELP[self.view], dim)
         self.put(h - 1, 1, GLOBAL_HELP, dim)
         scr.refresh()
+
+    # --- Verlauf ------------------------------------------------------------
+    def shadow_lead(self):
+        """Vorsprung zum Schatten in Sekunden, None = Referenz überholt, False = nicht verfügbar."""
+        g = self.game
+        if not g.has("schatten"):
+            return False
+        try:
+            ref = reference()
+        except (OSError, ValueError, KeyError):
+            return False
+        return ref.lead(g.total_time, g.progress())
+
+    def _key_verlauf(self, key: int) -> None:
+        if key in (ord("z"), ord("Z")):
+            self.window = (self.window + 1) % len(WINDOWS)
+            self.flash(f"Zeitraum: {WINDOWS[self.window][0]}")
+
+    def draw_verlauf(self, y: int, bottom: int) -> None:
+        g = self.game
+        w = self.scr.getmaxyx()[1]
+        dim = curses.A_DIM
+        now = g.total_time
+        mine_pts = g.history.points() + [(now, g.progress())]
+        ref = None
+        if g.has("schatten"):
+            try:
+                ref = reference()
+            except (OSError, ValueError, KeyError):
+                ref = None
+
+        # Zeitraum: bei "alles" etwas Platz rechts, damit der Schatten vorausläuft
+        name, span = WINDOWS[self.window]
+        if span:
+            t0, t1 = max(0.0, now - span), max(now, span)
+        else:
+            t0, t1 = 0.0, max(600.0, now * (1.15 if ref else 1.0))
+        series = []
+        if ref:
+            series.append(lambda t: ref.value_at(t) if t <= ref.duration else None)
+        series.append(interpolate(mine_pts))
+        visible = [v for t, v in mine_pts if t >= t0]
+        if ref:
+            visible += [ref.value_at(t0), ref.value_at(min(t1, ref.duration))]
+        v0 = min(visible) if span else 0.0
+        v1 = max(visible) * 1.05 + 1
+
+        # Legende
+        x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
+        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   Zeitraum: {name}", dim)
+        x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
+        if ref:
+            self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
+
+        # Rechte Spalte mit Wendepunkten, wenn Platz ist
+        side = 46 if ref and w >= 110 else 0
+        left = 9
+        cw = max(10, w - left - side - 3)
+        top = y + 3
+        ch = max(3, bottom - top - 3)
+        rows = plot(series, cw, ch, t0, t1, v0, v1)
+        mine_idx = len(series) - 1
+        for r, row in enumerate(rows):
+            for c, (char, owner) in enumerate(row):
+                if owner >= 0:
+                    attr = self.color("ok") | curses.A_BOLD if owner == mine_idx else dim
+                    self.put(top + r, left + c, char, attr)
+        # Achsen
+        for r, val in ((0, v1), (ch // 2, (v0 + v1) / 2), (ch - 1, v0)):
+            self.put(top + r, 0, f"{val:>7.0f} ┤", dim)
+        self.put(top + ch, left - 1, "└" + "─" * cw, dim)
+        for frac, align in ((0.0, "<"), (0.5, "^"), (1.0, ">")):
+            label = self._clock(t0 + (t1 - t0) * frac)
+            pos = left + int((cw - 1) * frac)
+            pos = {"<": pos, "^": pos - len(label) // 2, ">": pos - len(label) + 1}[align]
+            self.put(top + ch + 1, pos, label, dim)
+        # Ereignis-Marken unter der Achse: deine kräftig, die des Schattens blass
+        marks = [(g.events, curses.A_BOLD | self.color("ok"))]
+        if ref:
+            marks.insert(0, (ref.events, dim))
+        for events, attr in marks:
+            for key, t in events.items():
+                if t0 <= t <= t1 and key in EVENT_MARK:
+                    pos = left + int((cw - 1) * (t - t0) / (t1 - t0))
+                    self.put(top + ch + 2, pos, EVENT_MARK[key], attr)
+
+        if side:
+            self.draw_turning_points(top, left + cw + 3, ref)
+
+    def draw_turning_points(self, y: int, x: int, ref) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        lead = ref.lead(g.total_time, g.progress())
+        attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
+        self.put(y, x, f"Schatten: {plain_lead(lead)}", attr | curses.A_BOLD)
+        self.put(y + 2, x, f"{'Ereignis':<24}{'du':>7}{'Sch.':>7}{'±':>7}", dim)
+        for i, (key, title) in enumerate(EVENTS):
+            mine, theirs = g.events.get(key), ref.events.get(key)
+            row = f"{EVENT_MARK[key]} {title:<22}{self._clock(mine):>7}{self._clock(theirs):>7}"
+            if mine is not None and theirs is not None:
+                diff = round((theirs - mine) / 60)
+                row += f"{diff:>+6}'"
+            self.put(y + 3 + i, x, row, 0 if mine is not None else dim)
+        self.put(y + 4 + len(EVENTS), x, "± in Minuten, + = du warst schneller", dim)
+
+    @staticmethod
+    def _clock(t) -> str:
+        """Spielzeit kurz als 'h:mm' (feste Breite durch Ausrichtung beim Aufrufer)."""
+        if t is None:
+            return "–"
+        m = int(t // 60)
+        return f"{m // 60}:{m % 60:02}"
 
     def cursor(self, y: int, selected: bool) -> int:
         return self.put(y, 1, "▶" if selected else " ", curses.A_BOLD) + 1

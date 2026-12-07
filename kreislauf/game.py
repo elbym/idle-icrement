@@ -29,6 +29,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from .chronik import History, progress_index
 from .infinity import (
     BREAK_UP_POWER,
     CHALLENGE_BY_KEY,
@@ -43,7 +44,7 @@ from .infinity import (
 )
 from .numbers import D, ONE, ZERO, floor, log10
 
-SAVE_VERSION = 4
+SAVE_VERSION = 5
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -299,12 +300,15 @@ class Game:
     challenges_done: set[str] = field(default_factory=set)
     auto: dict = field(default_factory=default_auto)
     rebuy: dict[str, int] = field(default_factory=new_rebuy)
+    up_total: D = ZERO             # insgesamt verdiente UP (für die Chronik)
     # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
     run_time: float = 0.0          # seit letztem Prestige
     inf_time: float = 0.0          # seit letzter Unendlichkeit
     fastest_inf: float = 0.0
+    events: dict[str, float] = field(default_factory=dict)   # erstes Auftreten (Spielzeit)
+    history: History = field(default_factory=History)
     last_saved: float = field(default_factory=time.time)
 
     def __post_init__(self) -> None:
@@ -451,6 +455,8 @@ class Game:
         self.total_time += dt
         self.run_time += dt
         self.inf_time += dt
+        if self.total_time >= self.history.next_time():
+            self.history.record(self.total_time, self.progress())
         self.automate()
 
     def _tick_generators(self, dt: float) -> None:
@@ -490,6 +496,15 @@ class Game:
         for _ in range(steps):
             self.tick(dt)
         return max(ZERO, self.score - before)
+
+    # --- Chronik ----------------------------------------------------------------
+    def progress(self) -> float:
+        """Fortschrittswert für Chronik und Schatten (steigt nur)."""
+        return progress_index(self.best_score, self.up_total)
+
+    def mark(self, event: str) -> None:
+        """Merkt sich, wann ein Ereignis zum ersten Mal passiert ist."""
+        self.events.setdefault(event, round(self.total_time, 1))
 
     # --- Automatisierung --------------------------------------------------------
     def auto_on(self, name: str) -> bool:
@@ -640,6 +655,7 @@ class Game:
         self.p_mult = max(self.p_mult, mult)
         self.p_exp = max(self.p_exp, exp)
         self.prestiges += 1
+        self.mark("prestige")
         self._reset_run()
         return True
 
@@ -684,6 +700,7 @@ class Game:
             return False
         self.promo_xp[key] += self.promotion_xp_gain()
         self.promotions += 1
+        self.mark("promotion")
         self.p_mult = ONE
         self.p_exp = ONE
         self._reset_run()
@@ -742,6 +759,10 @@ class Game:
             self.challenge = None
         gain = self.up_gain()
         self.up += gain
+        self.up_total += gain
+        self.mark("infinity")
+        if len(self.challenges_done) == len(CHALLENGE_BY_KEY):
+            self.mark("challenges")
         self.infinities += 1
         if self.fastest_inf == 0 or self.inf_time < self.fastest_inf:
             self.fastest_inf = self.inf_time
@@ -761,6 +782,8 @@ class Game:
             return False
         self.up -= UPGRADE_BY_KEY[key].cost
         self.upgrades.add(key)
+        if key == "grenzbruch":
+            self.mark("grenzbruch")
         return True
 
     def buy_generator(self, i: int) -> bool:
@@ -806,11 +829,14 @@ class Game:
             "challenges_done": sorted(self.challenges_done),
             "auto": self.auto,
             "rebuy": self.rebuy,
+            "up_total": str(self.up_total),
             "best_score": str(self.best_score),
             "total_time": self.total_time,
             "run_time": self.run_time,
             "inf_time": self.inf_time,
             "fastest_inf": self.fastest_inf,
+            "events": self.events,
+            "history": self.history.to_dict(),
             "last_saved": self.last_saved,
         }
 
@@ -833,6 +859,11 @@ class Game:
         rebuy = new_rebuy()
         rebuy.update({k: int(v) for k, v in d.get("rebuy", {}).items() if k in rebuy})
         challenge = d.get("challenge")
+        upgrades = {u for u in d.get("upgrades", []) if u in UPGRADE_BY_KEY}
+        up = D(d.get("up", "0"))
+        # Ältere Stände kennen up_total nicht: grob aus UP und Upgrade-Preisen schätzen
+        up_total = D(d["up_total"]) if "up_total" in d else up + sum(UPGRADE_BY_KEY[u].cost for u in upgrades)
+        total_time = float(d["total_time"])
         return cls(
             score=D(d["score"]),
             rings=rings,
@@ -841,20 +872,23 @@ class Game:
             prestiges=int(d["prestiges"]),
             promo_xp=promo_xp,
             promotions=int(d.get("promotions", 0)),
-            up=D(d.get("up", "0")),
+            up=up,
             infinities=int(d.get("infinities", 0)),
-            upgrades={u for u in d.get("upgrades", []) if u in UPGRADE_BY_KEY},
+            upgrades=upgrades,
             gens=gens,
             energy=D(d.get("energy", "0")),
             challenge=challenge if challenge in CHALLENGE_BY_KEY else None,
             challenges_done={c for c in d.get("challenges_done", []) if c in CHALLENGE_BY_KEY},
             auto=auto,
             rebuy=rebuy,
+            up_total=up_total,
             best_score=D(d["best_score"]),
-            total_time=float(d["total_time"]),
+            total_time=total_time,
             run_time=float(d["run_time"]),
             inf_time=float(d.get("inf_time", d["total_time"])),
             fastest_inf=float(d.get("fastest_inf", 0.0)),
+            events={k: float(v) for k, v in d.get("events", {}).items()},
+            history=History.from_dict(d.get("history"), total_time),
             last_saved=float(d["last_saved"]),
         )
 

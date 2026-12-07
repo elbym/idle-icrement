@@ -69,6 +69,7 @@ In den einzelnen Ansichten:
 | Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen |
 | Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
+| Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) |
 | Automatik | `1`–`5` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch) |
 
 ## Spielprinzip
@@ -103,7 +104,7 @@ In den einzelnen Ansichten:
   Prestige werden zurückgesetzt. Beförderungs-Erfahrung, Generatoren und Energie
   bleiben erhalten. Dafür gibt es **Unendlichkeits-Punkte (UP)**, 1 UP plus 1 UP je
   geschaffter Herausforderung. Damit kauft man:
-  - **Upgrades** (17 Stück, teils mit Voraussetzungen): vor allem Automatisierung
+  - **Upgrades** (19 Stück, teils mit Voraussetzungen): vor allem Automatisierung
     (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
     dazu Exponent, Tempo, Aufstiegskraft und mehr.
   - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1
@@ -132,6 +133,21 @@ In den einzelnen Ansichten:
   zusätzlichen Stellen), damit sich das Wachstum nicht unbegrenzt aufschaukelt.
   Auto-Unendlichkeit wartet nach dem Grenzbruch, bis der UP-Gewinn mindestens das
   eingestellte Vielfache der vorhandenen UP erreicht (Standard ×1).
+- **Chronik und Schatten** (zwei Upgrades für 2 und 25 UP): Die Chronik schaltet die
+  Ansicht „Verlauf“ frei. Sie zeigt deinen Fortschritt als Kurve über die Spielzeit,
+  mit Marken für erstes Prestige (P), erste Beförderung (B), erste Unendlichkeit (∞),
+  alle Herausforderungen (H) und Grenzbruch (G). Aufgezeichnet wird von Anfang an,
+  auch vor dem Kauf.
+
+  Der **Fortschritt** ist ein einziger Wert, der nur steigt:
+  `Stellen des Punkte-Rekords + 50 × Stellen der insgesamt verdienten UP`.
+
+  Der **Schatten** legt die Kurve einer Referenz-Strategie daneben: ein Bot, der das
+  Spiel mit festen, guten Regeln spielt. Er ist nicht perfekt, man kann ihn schlagen.
+  In der Kopfzeile steht, wie weit du vor oder hinter ihm liegst (die Zeit, die der
+  Schatten für deinen jetzigen Fortschritt gebraucht hat, minus deine Spielzeit). Neben
+  der Kurve stehen die Wendepunkte im Vergleich. Nach einer Balance-Änderung wird die
+  Referenz mit `python3 tools/referenz.py` neu erzeugt (dauert etwa 25 Minuten).
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
   auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
@@ -146,7 +162,8 @@ In den einzelnen Ansichten:
 3. ✅ Unendlichkeit: Upgrades, Automatisierung, Generator-Kette, Herausforderungen
 4. Weitere Ebene
    - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
-   - 4b Urknall: Funken, Konstellationen, neue Herausforderungen
+   - Chronik und Schatten ✅
+   - 4b Urknall: Funken, Konstellationen, neue Herausforderungen (Plan in [docs/plan.md](docs/plan.md))
 
 ## Tests
 
