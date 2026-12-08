@@ -42,18 +42,30 @@ spürbar schneller und bekommt neue Werkzeuge.
   Unendlichkeit nach einem Urknall änderbar bzw. startbar. Die Konstellationen
   bleiben dadurch eine echte Entscheidung, und eine Herausforderung läuft immer
   über fast einen ganzen Urknall-Durchlauf.
+- **Auto-Unendlichkeit wartet auf freie Sterne** (2026-12-08): Sie löste nach dem
+  Urknall in Sekundenbruchteilen aus, das Fenster für die Konstellationen war
+  praktisch zu (ein echter Stand hatte 1 von 3 Plätzen belegt). Jetzt wartet sie bis
+  zu `STAR_GRACE` (120 s), solange Plätze frei sind; Kopfzeile 3 zeigt „☆ Sterne frei“.
+  Ein Zeitlimit statt „warten, bis belegt“, damit offline nichts stillsteht.
+- **Auto-Urknall misst am letzten Urknall** (2026-12-08, Spielstand Version 8):
+  Vorher „Funken-Gewinn ≥ Faktor × Funken insgesamt“. Die Summe wächst mit jedem
+  Urknall, der Gewinn aber nur mit der 4. Potenz der Stellen: Ein echter Stand mit
+  7 Funken insgesamt hätte etwa 1e3700 Punkte gebraucht, die Simulation kam in 3 h
+  nur auf 1e3300. Jetzt zählt der Gewinn des letzten Urknalls (`last_funken`,
+  außerhalb von Herausforderungen); in einer Urknall-Herausforderung reicht 1 Funke.
 
 ### Simulation (Referenz-Strategie, `tools/referenz.py`)
 
 | Durchlauf | Dauer | Funken insgesamt danach |
 |---|---|---|
 | bis 1. Urknall | 8 h 28 | 3 |
-| 2 | ~4 h 45 | 6 |
-| 3 | ~2 h 35 | 12 |
-| 4 | ~2 h 15 | – |
+| 2 | 4 h 37 | 6 |
+| 3 | 2 h 29 | 12 |
+| 4 | 2 h 05 | 18 |
 
-Der Bot löst den Urknall aus, sobald sich die Funken verdoppeln würden
-(Auto-Urknall-Schwelle ×1), kauft Knoten in Baum-Reihenfolge und belegt
+Der Bot löst den Urknall aus, sobald er mindestens so viele Funken bringt wie
+der letzte (Auto-Urknall-Schwelle ×1, seit Version 8; Durchläufe 2 und 3 sind
+damit gleich geblieben, der vierte endet 9 min früher), kauft Knoten in Baum-Reihenfolge und belegt
 Konstellationen in fester Reihenfolge (Lehrer, Läufer, Sammler, Schatz, …).
 Urknall-Herausforderungen versucht er nicht.
 

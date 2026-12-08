@@ -96,7 +96,8 @@ def _regeln(g: Game) -> list[Zeile]:
                  "(auch UP, Upgrades, Generatoren, Herausforderungen, Beförderungen) und gibt Funken "
                  "für den Funken-Baum."),
             ("", "• Konstellationen (Ansicht Sterne) und Urknall-Herausforderungen lassen sich nur bis "
-                 "zur ersten Unendlichkeit nach einem Urknall wählen."),
+                 "zur ersten Unendlichkeit nach einem Urknall wählen. Sind Plätze frei, wartet "
+                 "die Auto-Unendlichkeit bis zu 2 Minuten."),
         ]
     z += [
         ("h", "Allgemein"),

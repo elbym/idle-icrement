@@ -21,6 +21,8 @@ SPARK_POWER = D(4)
 # Anteil der Beförderungs-Level, der einen Urknall übersteht
 KEEP_LEVELS = {1: 0.5, 12: 0.9}   # Meilenstein (Anzahl Urknalls) → Anteil
 KEEP_LEVELS_NODE = 0.75           # Funken-Knoten „Erinnerung“
+# Auto-Unendlichkeit wartet nach einem Urknall so lange, solange Konstellations-Plätze frei sind
+STAR_GRACE = 120.0
 LEHRER_LEVELS = 10            # Konstellation „Lehrer“
 GEDAECHTNIS_LEVELS = 5        # Belohnung „Gedächtnislos“
 

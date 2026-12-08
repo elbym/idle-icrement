@@ -88,7 +88,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 7), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 8), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die
@@ -116,7 +116,7 @@ Bisherige Zielwerte (Referenz-Bot):
 | erste Unendlichkeit | ~3 h 10 |
 | Grenzbruch | ~6 h 30 |
 | erster Urknall | ~8 h 30 |
-| Urknall-Durchläufe 2 / 3 / 4 | ~4 h 45 / ~2 h 35 / ~2 h 15 |
+| Urknall-Durchläufe 2 / 3 / 4 | ~4 h 37 / ~2 h 29 / ~2 h 05 |
 
 Gelernte Lektionen:
 - Exponentielle Rückkopplungen explodieren (Prestige über der Grenze ist deshalb

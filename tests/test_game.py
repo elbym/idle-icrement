@@ -868,6 +868,45 @@ class UrknallTest(unittest.TestCase):
         g.tick(0.1)
         self.assertEqual(g.urknalls, 1)
 
+    def test_auto_urknall_misst_am_letzten_gewinn(self):
+        g = self.ready(funken_total=D(100))
+        g.nodes.add("uhrwerk")
+        self.assertEqual(g.urknall_need(), 1)        # nicht an den Funken insgesamt
+        g.tick(0.1)
+        self.assertEqual(g.urknalls, 1)
+        self.assertEqual(g.last_funken, 3)
+        self.assertEqual(g.urknall_need(), 3)
+        g.u_challenge = "stillstand"
+        self.assertEqual(g.urknall_need(), 1)        # in Herausforderungen reicht ein Funke
+
+    def test_auto_unendlichkeit_wartet_auf_freie_sterne(self):
+        from kreislauf.game import INF_LIMIT
+        from kreislauf.urknall import STAR_GRACE
+        g = self.ready()
+        g.urknall()
+        g.upgrades.add("auto_infinity")
+        g.score = INF_LIMIT
+        self.assertEqual(g.sterne_frei(), 2)
+        g.automate()
+        self.assertEqual(g.infinities, 0)            # Plätze frei: warten
+        g.stars |= {"lehrer", "laeufer"}
+        g.automate()
+        self.assertEqual(g.infinities, 1)            # alles belegt: sofort
+        h = self.ready()
+        h.urknall()
+        h.upgrades.add("auto_infinity")
+        h.score = INF_LIMIT
+        h.urknall_time = STAR_GRACE
+        h.automate()
+        self.assertEqual(h.infinities, 1)            # Wartezeit vorbei
+
+    def test_save_roundtrip_v8(self):
+        g = Game(last_funken=D(5))
+        self.assertEqual(Game.from_dict(json.loads(json.dumps(g.to_dict()))).last_funken, D(5))
+        d = g.to_dict()
+        del d["last_funken"]                         # Stand bis Version 7
+        self.assertEqual(Game.from_dict(d).last_funken, 0)
+
     def test_save_roundtrip_v6(self):
         g = Game(funken=D(4), funken_total=D(9), urknalls=2, urknall_infs=1)
         g.nodes |= {"glut"}

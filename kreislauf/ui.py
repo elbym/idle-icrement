@@ -25,7 +25,7 @@ from .game import (
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
 from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
-from .numbers import NUM_WIDTH, ONE, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
+from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
 
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
@@ -688,6 +688,8 @@ class App:
         flags += [U_CHALLENGE_BY_KEY[c].name for c in (g.u_challenge,) if c]
         if flags:
             self.put(3, x + 2, "⚑ " + " + ".join(flags), self.color("warn") | bold)
+        elif self.view != "sterne" and g.sterne_frei():
+            self.put(3, x + 2, "☆ Sterne frei", self.color("ok") | bold)
         elif self.view != "befoerderung" and any(g.can_promote(k) for k, _, _ in PROMOTIONS):
             self.put(3, x + 2, "★ Beförderung" if g.urknall_unlocked() else "★ Beförderung möglich", self.color("ok") | bold)
         self.put(4, 0, "─" * (w - 1), dim)
@@ -1136,9 +1138,8 @@ class App:
                 else:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
             elif name == "urknall":
-                status = self._schwelle("urknall", g.urknalls, g.funken_gain(),
-                                        max(ONE, g.funken_total * D(repr(g.auto["urknall_factor"]))), g.can_urknall(), "Funken")
-                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Funken insgesamt   [+/-]",
+                status = self._schwelle("urknall", g.urknalls, g.funken_gain(), g.urknall_need(), g.can_urknall(), "Funken")
+                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Gewinn des letzten Urknalls   [+/-]",
                          status[1] if status[2] else 0)
                 y += 1
                 self.put(y, x + 2, status[0], status[1])

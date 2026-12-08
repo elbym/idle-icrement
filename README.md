@@ -207,7 +207,8 @@ In den einzelnen Ansichten:
   **Konstellationen** (Ansicht „Sterne“): dauerhafte Boni, aber nur so viele gleichzeitig,
   wie es Plätze gibt (2 am Anfang, mehr durch Meilensteine, Funken-Baum und
   „Einsamkeit“). Die Auswahl lässt sich nur bis zur ersten Unendlichkeit nach einem
-  Urknall ändern.
+  Urknall ändern. Solange dann noch Plätze frei sind, steht oben „☆ Sterne frei“, und
+  die Auto-Unendlichkeit wartet bis zu 2 Minuten, damit du sie belegen kannst.
 
   | Konstellation | Wirkung |
   |---|---|
@@ -237,6 +238,9 @@ In den einzelnen Ansichten:
   auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
   Unendlichkeit nicht verloren geht.
+  Auto-Urknall löst aus, wenn der Urknall mindestens Faktor × so viele Funken bringt wie
+  der letzte (Standard ×1: nicht schlechter als beim letzten Mal); in einer
+  Urknall-Herausforderung reicht ein Funke.
   Unter Auto-Unendlichkeit (nach dem Grenzbruch) und Auto-Urknall steht, ob die Schwelle
   gerade erreicht ist: grün „bereit“, gelb „wartet“ mit jetzigem und nötigem Gewinn,
   gelb und fett „kaum erreichbar“, wenn die Schwelle mehr als das Zehnfache des besten

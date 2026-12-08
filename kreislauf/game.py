@@ -60,12 +60,13 @@ from .urknall import (
     SPARK_BASE,
     SPARK_POWER,
     STAR_BY_KEY,
+    STAR_GRACE,
     U_CHALLENGE_BY_KEY,
     URKNALL_LOG,
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 7
+SAVE_VERSION = 8
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -296,7 +297,7 @@ def default_auto() -> dict:
         "infinity": True,
         "infinity_factor": 1.0,    # nach Grenzbruch: erst wenn UP-Gewinn ≥ Faktor × aktuelle UP
         "urknall": True,
-        "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken insgesamt
+        "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken des letzten Urknalls
     }
 
 
@@ -327,6 +328,7 @@ class Game:
     # Urknall
     funken: D = ZERO               # ausgebbar
     funken_total: D = ZERO         # insgesamt verdient
+    last_funken: D = ZERO          # Gewinn des letzten Urknalls außerhalb einer Herausforderung
     urknalls: int = 0
     nodes: set[str] = field(default_factory=set)       # gekaufte Knoten des Funken-Baums
     stars: set[str] = field(default_factory=set)       # aktive Konstellationen
@@ -636,7 +638,9 @@ class Game:
             self.urknall()
             return
         if self.can_infinity():
-            if self.auto_on("infinity") and self.auto_infinity_ready():
+            # Nach dem Urknall kurz warten, damit freie Konstellations-Plätze belegt werden können.
+            sterne_warten = self.sterne_frei() and self.urknall_time < STAR_GRACE
+            if self.auto_on("infinity") and self.auto_infinity_ready() and not sterne_warten:
                 self.infinity()
                 return
             if not self.broken():
@@ -663,8 +667,14 @@ class Game:
             return True
         return self.up_gain() >= self.up * D(repr(self.auto.get("infinity_factor", 1.0)))
 
+    def urknall_need(self) -> D:
+        """Funken, ab denen Auto-Urknall auslöst; in einer Urknall-Herausforderung reicht einer."""
+        if self.u_challenge:
+            return ONE
+        return max(ONE, self.last_funken * D(repr(self.auto.get("urknall_factor", 1.0))))
+
     def auto_urknall_ready(self) -> bool:
-        return self.funken_gain() >= max(ONE, self.funken_total * D(repr(self.auto.get("urknall_factor", 1.0))))
+        return self.funken_gain() >= self.urknall_need()
 
     def auto_promote_choice(self) -> str | None:
         """Der Bonus mit dem niedrigsten Level, falls er genug Level gewinnt."""
@@ -958,6 +968,10 @@ class Game:
             n += 1
         return n
 
+    def sterne_frei(self) -> int:
+        """Freie Konstellations-Plätze, solange sie sich noch belegen lassen."""
+        return self.slots() - len(self.stars) if self.stars_editable() else 0
+
     def stars_editable(self) -> bool:
         """Konstellationen und Urknall-Herausforderungen: nur bis zur ersten Unendlichkeit nach einem Urknall."""
         return self.urknalls > 0 and self.urknall_infs == 0
@@ -993,6 +1007,8 @@ class Game:
         if self.u_challenge:
             self.u_challenges_done.add(self.u_challenge)
             self.u_challenge = None
+        else:
+            self.last_funken = gain
         self.funken += gain
         self.funken_total += gain
         self.urknalls += 1
@@ -1058,6 +1074,7 @@ class Game:
             "up_total": str(self.up_total),
             "funken": str(self.funken),
             "funken_total": str(self.funken_total),
+            "last_funken": str(self.last_funken),
             "urknalls": self.urknalls,
             "nodes": sorted(self.nodes),
             "stars": sorted(self.stars),
@@ -1120,6 +1137,7 @@ class Game:
             up_total=up_total,
             funken=D(d.get("funken", "0")),
             funken_total=D(d.get("funken_total", "0")),
+            last_funken=D(d.get("last_funken", "0")),
             urknalls=int(d.get("urknalls", 0)),
             nodes={k for k in d.get("nodes", []) if k in NODE_BY_KEY},
             stars={k for k in d.get("stars", []) if k in STAR_BY_KEY},
