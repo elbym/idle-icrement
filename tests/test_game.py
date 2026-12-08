@@ -79,6 +79,12 @@ class UrknallRingTests(unittest.TestCase):
         self.assertTrue(g.is_unlocked(BASE_RINGS))
         self.assertFalse(g.is_unlocked(BASE_RINGS + 1))
 
+    def test_freischaltung_ueber_urknalls(self):
+        g = Game()
+        for n, ringe in [(0, 10), (1, 11), (2, 12), (4, 13), (5, 14), (11, 15), (12, 16)]:
+            g.urknalls = n
+            self.assertEqual(g.max_rings(), ringe, n)
+
     def test_mehr_effekt_und_teurer(self):
         g = Game(urknalls=1)
         weiss, nebel, kern = g.rings[9], g.rings[10], g.rings[15]

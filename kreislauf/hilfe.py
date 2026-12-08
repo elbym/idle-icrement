@@ -117,8 +117,8 @@ def _regeln(g: Game) -> list[Zeile]:
     if k["urknall"]:
         z += [
             ("h", "Urknall"),
-            ("", "• Nach dem ersten Urknall gibt es 6 weitere Ringe (Nebel bis Kern): teurer, aber mit "
-                 "×3 bis ×1000 auf ihren Mult-Zuwachs. Wählen mit [↑↓], kaufen mit [Enter]."),
+            ("", "• Mit den Urknalls (ab 1, 2, 3, 5, 8, 12) kommen 6 weitere Ringe (Nebel bis Kern): teurer, aber "
+                 "mit ×3 bis ×1000 auf ihren Mult-Zuwachs. Wählen mit [↑↓], kaufen mit [Enter]."),
             ("", f"• Ab {plain_simple(URKNALL_MIN)} Punkten nach dem Grenzbruch [k]. Setzt fast alles zurück "
                  "(auch UP, Upgrades, Generatoren, Herausforderungen, Beförderungen) und gibt Funken "
                  "für den Funken-Baum."),

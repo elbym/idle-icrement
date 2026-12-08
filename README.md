@@ -80,18 +80,18 @@ In den einzelnen Ansichten:
 
 - **Ringe:** Es gibt 10 Ringe von Rot bis Weiß. Jedes gekaufte Level macht einen
   Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
-  Ab dem ersten Urknall kommen 6 **Urknall-Ringe** dazu (freigeschaltet wie die anderen,
-  mit `↑↓` und `Enter` kaufen). Sie sind teurer, haben aber einen eigenen Faktor auf
-  ihren Mult-Zuwachs:
+  Mit den Urknalls kommen nacheinander 6 **Urknall-Ringe** dazu (mit `↑↓` und `Enter`
+  kaufen). Jeder braucht eine Mindestzahl Urknalls und den vorigen Ring auf Level 10.
+  Sie sind teurer, haben aber einen eigenen Faktor auf ihren Mult-Zuwachs:
 
-  | Ring | Grundkosten | Kostenfaktor | Mult-Zuwachs |
-  |---|---|---|---|
-  | Nebel | 1e40 | 1,58 | ×3 |
-  | Komet | 1e60 | 1,62 | ×10 |
-  | Nova | 1e85 | 1,66 | ×30 |
-  | Pulsar | 1e115 | 1,70 | ×100 |
-  | Quasar | 1e150 | 1,74 | ×300 |
-  | Kern | 1e190 | 1,78 | ×1000 |
+  | Ring | ab Urknall | Grundkosten | Kostenfaktor | Mult-Zuwachs |
+  |---|---|---|---|---|
+  | Nebel | 1 | 1e300 | 2 | ×3 |
+  | Komet | 2 | 1e500 | 3 | ×10 |
+  | Nova | 3 | 1e800 | 5 | ×30 |
+  | Pulsar | 5 | 1e1200 | 8 | ×100 |
+  | Quasar | 8 | 1e1800 | 12 | ×300 |
+  | Kern | 12 | 1e2500 | 20 | ×1000 |
 - **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
   (`█▉▊▋▌▍▎▏░`). Dauert eine Runde kürzer als 2 Sekunden (oder als 8 Bilder), wäre der
   Füllstand nur ein unruhiges Flackern: Dann ist der Balken voll und eine weiche Welle aus
