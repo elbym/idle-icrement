@@ -913,6 +913,17 @@ class UrknallTest(unittest.TestCase):
         g.nodes.add("funkenflug")
         self.assertEqual(g.funken_gain(), 96)
 
+    def test_spark_gain_uses_run_record(self):
+        """Prestige senkt die Punkte, aber nicht den Funken-Gewinn (Rekord des Durchlaufs zählt)."""
+        from kreislauf.urknall import URKNALL_MIN
+        g = self.ready()
+        g.urknall_rekord = URKNALL_MIN * 10
+        g.score = D(0)
+        self.assertTrue(g.can_urknall())
+        self.assertEqual(g.funken_gain(), 3)
+        self.assertEqual(g.urknall(), 3)
+        self.assertEqual(g.urknall_rekord, 0)
+
     def test_first_urknall_resets(self):
         g = self.ready(up=D(500), p_mult=D(1e9))
         g.promo_xp["tempo"] = 2 ** 9 - 1      # Level 9

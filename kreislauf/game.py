@@ -903,7 +903,7 @@ class Game:
                 f = min(f, anteil(self.up_gain(), self.up * D(repr(self.auto.get("infinity_factor", 1.0)))))
             stand["infinity"] = f
         if self.auto_on("urknall"):
-            stand["urknall"] = 0.0 if not self.broken() else min(anteil(self.score, URKNALL_MIN),
+            stand["urknall"] = 0.0 if not self.broken() else min(anteil(self.urknall_basis(), URKNALL_MIN),
                                                                   anteil(self.funken_gain(), self.urknall_need()))
         return stand
 
@@ -1323,14 +1323,18 @@ class Game:
     def urknall_unlocked(self) -> bool:
         return self.urknalls > 0 or self.can_urknall()
 
+    def urknall_basis(self) -> D:
+        """Beste Punkte im Urknall-Durchlauf: Prestige und Beförderung senken die Funken nicht."""
+        return max(self.score, self.urknall_rekord)
+
     def can_urknall(self) -> bool:
-        return self.broken() and self.score >= URKNALL_MIN
+        return self.broken() and self.urknall_basis() >= URKNALL_MIN
 
     def funken_gain(self) -> D:
         """Funken, die ein Urknall jetzt bringen würde."""
         if not self.can_urknall():
             return ZERO
-        gain = SPARK_BASE * (log10(self.score) / URKNALL_LOG) ** SPARK_POWER
+        gain = SPARK_BASE * (log10(self.urknall_basis()) / URKNALL_LOG) ** SPARK_POWER
         if self.has("funkenflug"):
             gain *= 2
         return floor(gain)

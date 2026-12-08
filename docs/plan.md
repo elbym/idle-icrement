@@ -228,6 +228,16 @@ Bedingungen: Minimum). `tick` misst im 1-s-Takt vor `automate()` und merkt, welc
 gezündet hat. Nur solange die Ansicht offen ist (Wunsch des Nutzers), nicht gespeichert.
 Anlass war ein Stand, bei dem Auto-Urknall auf ×100 stand und deshalb nie auslöste.
 
+## Funken aus dem Durchlauf-Rekord (2026-12-08)
+
+Vorher zählten die *aktuellen* Punkte: Jedes Prestige ließ den möglichen Funken-Gewinn
+fallen, Auto-Urknall (×1 gegen den letzten Gewinn) kam bei häufigem Auto-Prestige nie
+an. Jetzt zählt `urknall_basis()` = max(Punkte, `urknall_rekord`), auch für
+`can_urknall()` und die Füllstands-Kurve. Simulation (Referenz-Bot, 18 h): erster
+Urknall 30208 s statt 30209 s, Urknall 2–5 unverändert im Halbstunden-Raster, Endwert
+4136,87 statt 4136,85. Der Bot zündet sofort ab der Schwelle, für ihn ändert sich
+fast nichts; die Änderung hilft Spielern mit Auto-Prestige.
+
 ## Offene Ideen
 
 - **Prestige-Exponent schaukelt sich auf** (gefunden am 2026-12-08 an einem echten

@@ -280,7 +280,8 @@ teurer, und der Aufschlag wächst mit:
 Ab 1e3000 Punkten nach dem Grenzbruch (`k`). Setzt fast alles zurück, auch UP, Upgrades,
 wiederholbare Upgrades, Generatoren, Herausforderungen und Beförderungen. Dafür gibt es
 **Funken**: `3 × (Stellen / 3000)⁴`, also 3 bei 1e3000 und 48 bei 1e6000. Gezählt wird der
-*aktuelle* Punktestand – jedes Prestige lässt den möglichen Gewinn wieder fallen.
+*beste* Punktestand im laufenden Urknall-Durchlauf – Prestige, Beförderung und Unendlichkeit
+senken den möglichen Gewinn nicht.
 
 **Meilensteine** nach Anzahl der Urknalls:
 

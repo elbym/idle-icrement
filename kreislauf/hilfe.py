@@ -163,8 +163,8 @@ def _regeln(g: Game) -> list[Zeile]:
         if k["urknall"]:
             z += [
                 ("", "• Auto-Urknall vergleicht mit dem Gewinn des letzten Urknalls (×1 = mindestens gleich viele "
-                     "Funken). Die Funken richten sich nach dem aktuellen Punktestand, nicht nach dem Rekord: "
-                     "Jedes Prestige und jede Beförderung lässt sie wieder fallen."),
+                     "Funken). Die Funken richten sich nach dem besten Punktestand im laufenden Urknall-Durchlauf: "
+                     "Prestige, Beförderung und Unendlichkeit lassen sie nicht mehr fallen."),
                 ("", "• Löst Auto-Urknall nie aus, war der letzte Urknall zu groß (z. B. nach langer Zeit oder mit "
                      "anderen Einstellungen). Dann einmal auf ×0,1 (oder ×0,01) senken: Der nächste Urknall wird "
                      "die neue Messlatte, danach wieder ×1. Die Zeile unter Auto-Urknall zeigt „jetzt“ und "
