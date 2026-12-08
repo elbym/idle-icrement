@@ -120,8 +120,8 @@ Bisherige Zielwerte (Referenz-Bot):
 | erste Beförderung | ~13 min |
 | erste Unendlichkeit | ~3 h 10 |
 | Grenzbruch | ~6 h 30 |
-| erster Urknall | ~8 h 30 |
-| Urknall-Durchläufe 2 / 3 / 4 / danach | ~3 h 34 / ~1 h 36 / ~1 h 13 / ~55 min |
+| erster Urknall | ~8 h 23 |
+| Urknall 2 / 3 / 4 / 5 erreicht bis | 13:00 / 15:00 / 16:30 / 18:00 (Halbstunden-Raster) |
 
 Gelernte Lektionen:
 - Exponentielle Rückkopplungen explodieren (Prestige über der Grenze ist deshalb
