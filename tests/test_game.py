@@ -218,6 +218,12 @@ class NumberTests(unittest.TestCase):
         x = D("1e500") * D("1e500")
         self.assertEqual(fmt(x), "  1,000e1000")
 
+    def test_grosse_exponenten_behalten_breite_und_komma(self):
+        for text, erwartet in [("1.2345e10000", "  1,23e10000"), ("9.9999e9999", "  1,00e10000"),
+                               ("5.5e123456", "  5,5e123456"), ("1e1234567", "  1,e1234567")]:
+            self.assertEqual(fmt(D(text)), erwartet)
+            self.assertEqual(fmt(D(text)).index(","), 3)
+
     def test_fmt_examples(self):
         self.assertEqual(fmt(D(1)), "  1,000     ")
         self.assertEqual(fmt(D("0.1")), "  0,100     ")

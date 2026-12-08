@@ -42,7 +42,7 @@ eine feste Breite von 12 Zeichen, und jede Stelle steht immer in derselben Spalt
 ```
 
 3 Stellen vor dem Komma, 3 danach, ab 1000 die e-Schreibweise mit einem fest
-reservierten Exponentenfeld (bis e9999). Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
+reservierten Exponentenfeld (ab e10000 mit weniger Nachkommastellen, z. B. `1,23e12345`). Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
 Plätzen. In Meldungstexten werden Zahlen kompakt geschrieben (`9,575e47`).
 
 ## Steuerung

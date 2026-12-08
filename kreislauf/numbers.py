@@ -36,13 +36,13 @@ def log10(x: Decimal) -> Decimal:
 #
 # Aufbau: 3 Stellen vor dem Komma (rechtsbündig), Komma, 3 Nachkommastellen,
 # dann ein 5 Zeichen breites Exponentenfeld ("e" + 4 Stellen, rechtsbündig,
-# bei Zahlen unter 1000 leer). Erst Exponenten ab 10000 verbreitern das Feld.
+# bei Zahlen unter 1000 leer). Exponenten ab 10000 nehmen Nachkommastellen weg
+# ("  1,23e12345"), das Komma bleibt stehen; erst ab e10000000 wird es breiter.
 
 INT_DIGITS = 3
 FRAC_DIGITS = 3
 EXP_WIDTH = 5
 NUM_WIDTH = INT_DIGITS + 1 + FRAC_DIGITS + EXP_WIDTH
-_QUANT = Decimal(1).scaleb(-FRAC_DIGITS)  # 0.001
 
 
 def _dec(x) -> Decimal:
@@ -53,10 +53,10 @@ def _dec(x) -> Decimal:
     return Decimal(x)
 
 
-def _mantissa(x: Decimal) -> tuple[str, str]:
-    """Ganzzahl- und Nachkommateil, auf FRAC_DIGITS gerundet."""
-    text = f"{x.quantize(_QUANT, rounding=ROUND_HALF_UP):.{FRAC_DIGITS}f}"
-    whole, frac = text.split(".")
+def _mantissa(x: Decimal, nach: int = FRAC_DIGITS) -> tuple[str, str]:
+    """Ganzzahl- und Nachkommateil, auf nach Stellen gerundet."""
+    text = f"{x.quantize(Decimal(1).scaleb(-nach), rounding=ROUND_HALF_UP):.{nach}f}"
+    whole, _, frac = text.partition(".")
     return whole, frac
 
 
@@ -77,10 +77,12 @@ def fmt(x) -> str:
         if len(whole) <= INT_DIGITS:  # 999,9996 wird sonst zu 1000,000
             return f"{sign + whole:>{INT_DIGITS}},{frac}" + " " * EXP_WIDTH
     exp = x.adjusted()
-    whole, frac = _mantissa(x.scaleb(-exp))
+    nach = max(0, FRAC_DIGITS - max(0, len(str(exp)) - (EXP_WIDTH - 1)))
+    whole, frac = _mantissa(x.scaleb(-exp), nach)
     if whole == "10":  # 9,9996 → 10,000 → 1,000 mit Exponent + 1
         exp += 1
-        whole, frac = _mantissa(x.scaleb(-exp))
+        nach = max(0, FRAC_DIGITS - max(0, len(str(exp)) - (EXP_WIDTH - 1)))
+        whole, frac = _mantissa(x.scaleb(-exp), nach)
     return f"{sign + whole:>{INT_DIGITS}},{frac}e{exp:>{EXP_WIDTH - 1}}"
 
 
