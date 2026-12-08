@@ -133,19 +133,23 @@ VEREDEL_FAKTOR = D(3)
 
 @dataclass(frozen=True)
 class Stufe:
-    """Zweite Stufe eines Unendlichkeits-Upgrades: dauerhaft, wirkt, solange das Upgrade gekauft ist."""
+    """Weitere Stufen eines Unendlichkeits-Upgrades: dauerhaft, beliebig oft, wirken, solange das
+    Upgrade gekauft ist. Preis der Stufe n+1: cost · STUFE_FAKTOR^n · STUFE_AUFSCHLAG^(n(n−1)/2)."""
     key: str      # Schlüssel des Upgrades
     name: str
-    desc: str
-    cost: D       # Asche
+    desc: str     # Wirkung je Stufe
+    cost: D       # Asche für die erste Stufe
 
+
+STUFE_FAKTOR = D(10)
+STUFE_AUFSCHLAG = D(2)
 
 STUFEN = [
-    Stufe("exp1", "Exponent I+", "+0,03 statt +0,01 auf den Exponenten", D(200)),
-    Stufe("prestige_time", "Geduld+", "Hochzahl 0,1 statt 0,05 je Verdopplung der Laufzeit", D(500)),
-    Stufe("inf_speed", "Erfahrung zählt+", "Runden/s × (1 + Unendlichkeiten)^0,6 statt ^0,3", D(1000)),
-    Stufe("exp2", "Exponent II+", "+0,06 statt +0,02 auf den Exponenten", D(2000)),
-    Stufe("asc_plus", "Aufwind+", "+6 statt +2 Aufstiegskraft", D(3000)),
-    Stufe("up_mult", "Doppelte Punkte+", "UP ×10 statt ×2", D(5000)),
+    Stufe("exp1", "Exponent I+", "je Stufe +0,02 auf den Exponenten (Grundwert +0,01)", D(200)),
+    Stufe("prestige_time", "Geduld+", "je Stufe +0,05 Hochzahl je Verdopplung der Laufzeit", D(500)),
+    Stufe("inf_speed", "Erfahrung zählt+", "je Stufe +0,3 Hochzahl auf (1 + Unendlichkeiten)", D(1000)),
+    Stufe("exp2", "Exponent II+", "je Stufe +0,04 auf den Exponenten (Grundwert +0,02)", D(2000)),
+    Stufe("asc_plus", "Aufwind+", "je Stufe +4 Aufstiegskraft (Grundwert +2)", D(3000)),
+    Stufe("up_mult", "Doppelte Punkte+", "je Stufe UP ×5 (Grundwert ×2)", D(5000)),
 ]
 STUFE_BY_KEY = {s.key: s for s in STUFEN}

@@ -142,7 +142,7 @@ def _regeln(g: Game) -> list[Zeile]:
             ("", f"• Jede Schmiede macht Asche: {str(ur.ASCHE_RATE).replace(".", ",")} × (Stellen des besten Punktestands im "
                  f"laufenden Urknall-Durchlauf / 1000)^{ur.ASCHE_POWER:g} pro Sekunde."),
             ("", f"• Mit Asche veredelst du Ringe (Ring-Mult hoch 1 + {str(ur.VEREDEL_STUFE).replace(".", ",")} je Stufe) und kaufst "
-                 "zweite Stufen von Upgrades mit stärkerer Wirkung. Beides bleibt für immer."),
+                 "weitere Stufen von Upgrades (beliebig oft, schnell teurer). Beides bleibt für immer."),
             ("", "• Funken-Knoten Blasebalg: Auto-Schmiede. Sie baut erst, wenn alle Funken-Knoten gekauft sind."),
         ]
     z += [

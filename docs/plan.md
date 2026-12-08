@@ -124,6 +124,13 @@ spürbar schneller und bekommt neue Werkzeuge.
   1 h 36 / 1 h 13). Ein erster Lauf nach der CPU-Optimierung war langsamer (∞ 3:25): float
   im Prestige-Gewinn und der Schwellen-Kauf über Freischaltungen hinweg verschoben
   Entscheidungen; beides behoben, bis zur ersten Unendlichkeit wieder identisch.
+- **Schmiede-Stufen mehrfach** (2026-12-08, Spielstand Version 15): Stufe n+1 kostet
+  Grundpreis · 10^n · 2^(n(n−1)/2) Asche. Simulation ab dem Stand nach dem 6. Urknall, 12 h:
+  Funken 96 500 statt 84 200 (einmalige Stufen), Gewinn pro Urknall flacht bei ~2600 ab,
+  kein Davonlaufen. Der Referenz-Bot erreicht die Schmiede in 18 h nicht (Kurve unverändert).
+- **[b] je Ansicht** (2026-12-08): Upgrades → `upgrade_auto()`, Schmiede →
+  `schmiede_auto(bauen=True)` (baut Schmieden auch vor allen Knoten), Beförderung → den
+  schwächsten Bonus befördern, der ein Level gewinnt (zweimal drücken, setzt zurück).
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

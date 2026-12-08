@@ -67,13 +67,13 @@ In den einzelnen Ansichten:
 | Ansicht | Tasten |
 |---|---|
 | Ringe | `1`–`9`, `0` Ring wählen und ein Level kaufen · `Enter` ein Level kaufen · `m` maximal kaufen · `a` Ascension |
-| Beförderung | `1`–`4` Bonus wählen · `Enter` befördern (zweimal drücken) |
-| Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen |
+| Beförderung | `1`–`4` Bonus wählen · `Enter` befördern (zweimal drücken) · `b` den schwächsten Bonus befördern (zweimal drücken) |
+| Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen · `b` alles kaufen (Liste von oben, dann wiederholbare) |
 | Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
 | Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) · `f` Fortschritt / Anteile der Formel |
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
-| Schmiede | `Enter` Schmiede bauen (Funken), Ring veredeln oder zweite Stufe kaufen (Asche) |
+| Schmiede | `Enter` Schmiede bauen (Funken), Ring veredeln oder Stufe kaufen (Asche) · `b` alles kaufen (Schmieden, dann immer das Günstigste) |
 | Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus (wenn festgelegt: für den nächsten Durchlauf vormerken) |
 | Automatik | `1`–`8` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
@@ -267,16 +267,17 @@ In den einzelnen Ansichten:
   Schmiede macht **Asche**: 0,1 × (Stellen des besten Punktestands im laufenden
   Urknall-Durchlauf / 1000)² pro Sekunde. Mit Asche kauft man, dauerhaft:
   - **Veredeln** je Ring: Ring-Mult hoch (1 + 0,1 × Stufe). Kosten 50 · 1,5^Ring · 3^Stufe.
-  - **Zweite Stufen** von Upgrades, die wirken, solange das Upgrade gekauft ist:
+  - **Weitere Stufen** von Upgrades, beliebig oft; sie wirken, solange das Upgrade gekauft
+    ist. Die Stufe n+1 kostet Grundpreis · 10^n · 2^(n(n−1)/2) Asche:
 
-    | Stufe | Wirkung | Asche |
+    | Stufe | Wirkung je Stufe | Grundpreis |
     |---|---|---|
-    | Exponent I+ | +0,03 statt +0,01 auf den Exponenten | 200 |
-    | Geduld+ | Hochzahl 0,1 statt 0,05 je Verdopplung der Laufzeit | 500 |
-    | Erfahrung zählt+ | (1 + Unendlichkeiten)^0,6 statt ^0,3 | 1000 |
-    | Exponent II+ | +0,06 statt +0,02 auf den Exponenten | 2000 |
-    | Aufwind+ | +6 statt +2 Aufstiegskraft | 3000 |
-    | Doppelte Punkte+ | UP ×10 statt ×2 | 5000 |
+    | Exponent I+ | +0,02 auf den Exponenten (Upgrade: +0,01) | 200 |
+    | Geduld+ | +0,05 Hochzahl je Verdopplung der Laufzeit (Upgrade: 0,05) | 500 |
+    | Erfahrung zählt+ | +0,3 auf die Hochzahl von (1 + Unendlichkeiten) (Upgrade: 0,3) | 1000 |
+    | Exponent II+ | +0,04 auf den Exponenten (Upgrade: +0,02) | 2000 |
+    | Aufwind+ | +4 Aufstiegskraft (Upgrade: +2) | 3000 |
+    | Doppelte Punkte+ | UP ×5 (Upgrade: ×2) | 5000 |
 
   Die Auto-Schmiede (Knoten Blasebalg) baut Schmieden erst, wenn alle Funken-Knoten
   gekauft sind, und kauft mit Asche immer das Günstigste.

@@ -73,14 +73,14 @@ GLOBAL_HELP_K = "[Tab] Ansicht  [b] alles kaufen  [A] Ascensions  [p] Prestige  
 # key, Titel, Hilfezeile
 VIEWS = [
     ("ringe", "Ringe", "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [a] Ascension"),
-    ("befoerderung", "Beförderung", "[1-4]/[↑↓] Bonus wählen  [Enter] befördern (2× drücken)"),
-    ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
+    ("befoerderung", "Beförderung", "[1-4]/[↑↓] Bonus wählen  [Enter] befördern (2× drücken)  [b] schwächsten Bonus befördern"),
+    ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen  [b] alles kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
     ("automatik", "Automatik", "[1-8]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
-    ("schmiede", "Schmiede", "[↑↓] wählen  [Enter] Schmiede bauen (Funken) / Ring veredeln / Stufe kaufen (Asche)"),
+    ("schmiede", "Schmiede", "[↑↓] wählen  [Enter] Schmiede bauen (Funken) / Ring veredeln / Stufe kaufen (Asche)  [b] alles kaufen"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
     ("roguelike", "Roguelike", "[1-5] Karte nehmen  [v] Malus verwerfen  [↑↓] Option  [+/-] ändern  [n] neuer Lauf  [w] Spielstand wechseln"),
 ]
@@ -319,8 +319,7 @@ class App:
             self.save()
             self.flash("Gespeichert")
         elif key == ord("b"):
-            n = g.buy_all()
-            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
+            self._alles_kaufen()
         elif key == ord("A"):
             n = g.ascend_all()
             self.flash(f"{n} Ring(e) aufgestiegen" if n else "Kein Ring bereit")
@@ -423,7 +422,30 @@ class App:
         elif self._enter(key):
             self._promote(PROMOTIONS[self.sel["befoerderung"]][0])
 
-    def _promote(self, key: str) -> None:
+    def _alles_kaufen(self) -> None:
+        """[b]: kauft, was die Ansicht anbietet; sonst alle Ring-Level."""
+        g = self.game
+        if self.view == "upgrades":
+            n = g.upgrade_auto()
+            self.flash(f"{n} Upgrade(s) gekauft" if n else "Nicht genug UP für ein weiteres Upgrade")
+        elif self.view == "schmiede":
+            n = g.schmiede_auto(bauen=True)
+            self.flash(f"{n}× gebaut oder gekauft" if n else "Nicht genug Funken oder Asche")
+        elif self.view == "befoerderung":
+            # „alles“ heißt hier: der schwächste Bonus, der ein Level gewinnt (setzt zurück, daher Bestätigung)
+            levels = g.promo_levels()
+            moeglich = [k for k, _, _ in PROMOTIONS if g.can_promote(k)]
+            if not moeglich:
+                self.flash("Keine Beförderung möglich")
+                return
+            key = min(moeglich, key=lambda k: levels[k])
+            self.sel["befoerderung"] = [k for k, _, _ in PROMOTIONS].index(key)
+            self._promote(key, "[b]")
+        else:
+            n = g.buy_all()
+            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
+
+    def _promote(self, key: str, taste: str = "[Enter]") -> None:
         g = self.game
         name = {k: n for k, n, _ in PROMOTIONS}[key]
         if not g.can_promote(key):
@@ -435,7 +457,7 @@ class App:
             else:
                 self.flash(f"+{plain_int(gain)} Erfahrung reicht noch nicht für das nächste Level von {name}")
             return
-        if not self._confirmed("promote:" + key, f"Nochmal [Enter]: Beförderung für {name} (setzt Ringe und Prestige zurück)"):
+        if not self._confirmed("promote:" + key, f"Nochmal {taste}: Beförderung für {name} (setzt Ringe und Prestige zurück)"):
             return
         before, after = g.promotion_preview(key)
         g.promote(key)
@@ -1375,11 +1397,9 @@ class App:
             fehlt = f"Nicht genug Asche ({plain(g.veredel_kosten(i - 1))} nötig)"
         else:
             s = SCHMIEDE_STUFEN[i - 1 - n]
-            if s.key in g.stufen:
-                self.flash(f"{s.name} ist schon gekauft")
-                return
-            ok, text = g.kaufe_stufe(s.key), f"{s.name} gekauft"
-            fehlt = f"Nicht genug Asche ({plain(s.cost)} nötig)"
+            fehlt = f"Nicht genug Asche ({plain(g.stufe_kosten(s.key))} nötig)"
+            ok = g.kaufe_stufe(s.key)
+            text = f"{s.name}: Stufe {g.stufen.get(s.key, 0)}" + ("" if g.has(s.key) else " (wirkt mit dem Upgrade)")
         self.flash(text if ok else fehlt)
 
     def draw_schmiede(self, y: int, bottom: int) -> None:
@@ -1411,14 +1431,11 @@ class App:
                 x = self.put(y, x, f"Mult^{hoch[0]} → ^{hoch[1]}  ", self.color(r.color) | bold)
                 self.put(y, x, f"Kosten {fmt(g.veredel_kosten(item))} Asche", 0 if kann else dim)
             else:
-                hat = item.key in g.stufen
-                kann = not hat and g.asche >= item.cost
-                x = self.put(y, x, f"{item.name:<20} ", bold if sel else 0)
-                x = self.put(y, x, f"{item.desc:<52} ", self.color("ok") if hat else (0 if kann else dim))
-                if hat:
-                    self.put(y, x, "gekauft" + ("" if g.has(item.key) else " (wirkt mit dem Upgrade)"), self.color("ok"))
-                else:
-                    self.put(y, x, f"Kosten {fmt(item.cost)} Asche", 0 if kann else dim)
+                n_st = g.stufen.get(item.key, 0)
+                kann = g.asche >= g.stufe_kosten(item.key)
+                x = self.put(y, x, f"{item.name:<20} Stufe {n_st:>3}  ", bold if sel else 0)
+                x = self.put(y, x, f"{item.desc:<52} ", (self.color("ok") if g.has(item.key) else dim) if n_st else 0)
+                self.put(y, x, f"Kosten {fmt(g.stufe_kosten(item.key))} Asche", 0 if kann else dim)
             y += 1
 
     def draw_sterne(self, y: int, bottom: int) -> None:

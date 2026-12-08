@@ -95,7 +95,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 14
+SAVE_VERSION = 15
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -388,7 +388,7 @@ class Game:
     schmieden: int = 0
     asche: D = ZERO
     veredelung: list[int] = field(default_factory=lambda: [0] * len(RING_DEFS))   # Stufe je Ring
-    stufen: set[str] = field(default_factory=set)      # zweite Stufen von Upgrades (Schlüssel)
+    stufen: dict[str, int] = field(default_factory=dict)   # weitere Stufen von Upgrades (Schlüssel -> Anzahl)
     # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
@@ -540,7 +540,7 @@ class Game:
         if self.has("speed1"):
             speed *= 1.5
         if self.has("inf_speed"):
-            speed *= (1 + self.infinities) ** (0.6 if self.plus("inf_speed") else 0.3)
+            speed *= (1 + self.infinities) ** (0.3 * (1 + self.plus("inf_speed")))
         if "fuenf" in self.challenges_done:
             speed *= 1.5
         if self.has("glut"):
@@ -549,13 +549,13 @@ class Game:
             speed *= 1 + self.urknalls
         w = self.karten()
         speed = min(MAX_SPEED, speed * w.speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
-        aufwind = (6.0 if self.plus("asc_plus") else 2.0) if self.has("asc_plus") else 0.0
+        aufwind = 2.0 + 4.0 * self.plus("asc_plus") if self.has("asc_plus") else 0.0
         asc_power = (eff["aufstieg"] + aufwind + w.asc_add) * w.asc_mult
         exp_add = ZERO
         if self.has("exp1"):
-            exp_add += D("0.03") if self.plus("exp1") else D("0.01")
+            exp_add += D("0.01") + D("0.02") * self.plus("exp1")
         if self.has("exp2"):
-            exp_add += D("0.06") if self.plus("exp2") else D("0.02")
+            exp_add += D("0.02") + D("0.04") * self.plus("exp2")
         exp_add += D("0.005") * self.rebuy["exp_plus"]
         if self.has("tiefenzeit"):
             exp_add += D("0.05")
@@ -586,7 +586,7 @@ class Game:
         """Teil „Zeit“ (Upgrade Geduld): max(√(1 + m), Prestige-Mult^(GEDULD_POWER · log2(1 + m))),
         m = Minuten des Prestige-Laufs. Früh zählt die Wurzel, später wächst er mit dem Prestige-Mult."""
         m = 1 + self.run_time / 60
-        power = GEDULD_POWER * (2 if self.plus("prestige_time") else 1)
+        power = GEDULD_POWER * (1 + self.plus("prestige_time"))
         return max(D(repr(m ** 0.5)), fpow10(power * math.log2(m) * flog10(self.p_mult)))
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
@@ -1107,7 +1107,7 @@ class Game:
             done.add(self.challenge)  # wird mit dieser Unendlichkeit geschafft
         gain = UP_BASE * (1 + len(done) * (2 if self.star("waechter") else 1))
         if self.has("up_mult"):
-            gain *= 10 if self.plus("up_mult") else 2
+            gain *= 2 * D(5) ** self.plus("up_mult")
         if self.has("nachgluehen"):
             gain *= 3
         if self.star("schatz"):
@@ -1187,14 +1187,14 @@ class Game:
             self.mark("grenzbruch")
         return True
 
-    def upgrade_auto(self) -> None:
-        """Auto-Upgrade: Upgrades in Listen-Reihenfolge, dann wiederholbare (günstigstes zuerst)."""
-        for u in UPGRADES:
-            if u.key not in self.upgrades:
-                self.buy_upgrade(u.key)
+    def upgrade_auto(self) -> int:
+        """Auto-Upgrade (und [b] in „Upgrades“): Upgrades in Listen-Reihenfolge, dann wiederholbare
+        (günstigstes zuerst). Gibt die Anzahl der Käufe zurück."""
+        n = sum(1 for u in UPGRADES if u.key not in self.upgrades and self.buy_upgrade(u.key))
         if self.broken():
             while self.buy_rebuy(min(self.rebuy, key=self.rebuy_cost)):
-                pass
+                n += 1
+        return n
 
     def buy_generator(self, i: int) -> bool:
         g = self.gens[i]
@@ -1338,9 +1338,13 @@ class Game:
         self._reset_infinity()
 
     # --- Sternenschmiede ----------------------------------------------------------
-    def plus(self, key: str) -> bool:
-        """Zweite Stufe eines Upgrades: gekauft und das Upgrade selbst vorhanden."""
-        return key in self.stufen and self.has(key)
+    def plus(self, key: str) -> int:
+        """Weitere Stufen eines Upgrades; zählen nur, solange das Upgrade selbst gekauft ist."""
+        return self.stufen.get(key, 0) if self.has(key) else 0
+
+    def stufe_kosten(self, key: str) -> D:
+        n = self.stufen.get(key, 0)
+        return STUFE_BY_KEY[key].cost * ur.STUFE_FAKTOR ** n * ur.STUFE_AUFSCHLAG ** (n * (n - 1) // 2)
 
     def schmiede_kosten(self) -> D:
         n = self.schmieden
@@ -1370,29 +1374,33 @@ class Game:
         return True
 
     def kaufe_stufe(self, key: str) -> bool:
-        s = STUFE_BY_KEY.get(key)
-        if s is None or key in self.stufen or self.asche < s.cost:
+        if key not in STUFE_BY_KEY or self.asche < self.stufe_kosten(key):
             return False
-        self.asche -= s.cost
-        self.stufen.add(key)
+        self.asche -= self.stufe_kosten(key)
+        self.stufen[key] = self.stufen.get(key, 0) + 1
         return True
 
-    def schmiede_auto(self) -> None:
-        """Auto-Schmiede: baut Schmieden (erst wenn alle Funken-Knoten mit Wirkung gekauft
-        sind, damit keine Funken fehlen) und kauft mit Asche immer das Günstigste."""
-        if all(n.key in self.nodes for n in NODES if n.key != "kartenspiel"):
+    def schmiede_auto(self, bauen: bool = False) -> int:
+        """Auto-Schmiede (und [b] in „Schmiede“ mit bauen=True): baut Schmieden – automatisch erst,
+        wenn alle Funken-Knoten mit Wirkung gekauft sind, damit keine Funken fehlen – und kauft mit
+        Asche immer das Günstigste. Gibt die Anzahl der Käufe zurück."""
+        n = 0
+        if bauen or all(k.key in self.nodes for k in NODES if k.key != "kartenspiel"):
             while self.baue_schmiede():
-                pass
+                n += 1
         while True:
             wahl = [(self.veredel_kosten(i), i) for i in range(self.ringe_verfuegbar())]
-            wahl += [(s.cost, s.key) for s in STUFEN if s.key not in self.stufen]
+            wahl += [(self.stufe_kosten(s.key), s.key) for s in STUFEN]
+            if not wahl:
+                return n
             kosten, was = min(wahl, key=lambda x: x[0])
             if self.asche < kosten:
-                return
+                return n
             if isinstance(was, int):
                 self.veredeln(was)
             else:
                 self.kaufe_stufe(was)
+            n += 1
 
     def start_u_challenge(self, key: str) -> bool:
         """Jederzeit nach dem ersten Urknall. Am Anfang des Durchlaufs (vor der ersten Unendlichkeit)
@@ -1632,7 +1640,7 @@ class Game:
             "schmieden": self.schmieden,
             "asche": str(self.asche),
             "veredelung": list(self.veredelung),
-            "stufen": sorted(self.stufen),
+            "stufen": dict(self.stufen),
             "ascensions": self.ascensions,
             "rogue": self.rogue.to_dict() if self.rogue else None,
         }
@@ -1709,7 +1717,9 @@ class Game:
             schmieden=int(d.get("schmieden", 0)),
             asche=D(d.get("asche", "0")),
             veredelung=(list(map(int, d.get("veredelung", []))) + [0] * len(RING_DEFS))[: len(RING_DEFS)],
-            stufen={k for k in d.get("stufen", []) if k in STUFE_BY_KEY},
+            # Version 13/14: Liste gekaufter Stufen (je eine)
+            stufen=({k: 1 for k in d.get("stufen", []) if k in STUFE_BY_KEY} if isinstance(d.get("stufen"), list)
+                    else {k: int(v) for k, v in d.get("stufen", {}).items() if k in STUFE_BY_KEY and int(v) > 0}),
             # vor Version 11 unbekannt: Wer schon eine Unendlichkeit hatte, ist über die
             # Füllbalken-Phase hinaus
             ascensions=int(d.get("ascensions", FUELL_ASC if int(d.get("infinities", 0)) else 0)),

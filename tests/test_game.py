@@ -1243,21 +1243,23 @@ class SchmiedeTests(unittest.TestCase):
         g.asche = D(10_000)
         g.upgrades.add("exp1")                              # der Urknall hat es zurückgesetzt
         exp = g.modifiers().exp_add
-        self.assertTrue(g.kaufe_stufe("exp1"))
-        self.assertFalse(g.kaufe_stufe("exp1"))             # nur einmal
-        self.assertEqual(g.modifiers().exp_add - exp, D("0.02"))
+        self.assertTrue(g.kaufe_stufe("exp1"))              # 200 Asche
+        self.assertTrue(g.kaufe_stufe("exp1"))              # 2000 Asche
+        self.assertEqual(g.stufe_kosten("exp1"), 200 * 100 * 2)
+        self.assertFalse(g.kaufe_stufe("exp1"))             # 40 000: zu teuer
+        self.assertEqual(g.modifiers().exp_add - exp, D("0.04"))
         g.upgrades.discard("exp1")
-        self.assertFalse(g.plus("exp1"))
+        self.assertEqual(g.plus("exp1"), 0)
 
     def test_urknall_behaelt_die_schmiede(self):
         from kreislauf.urknall import URKNALL_MIN
         g = self.nach_urknall()
-        g.schmieden, g.asche, g.stufen = 3, D(42), {"exp1"}
+        g.schmieden, g.asche, g.stufen = 3, D(42), {"exp1": 2}
         g.veredelung[2] = 4
         g.upgrades.add("grenzbruch")
         g.score = g.urknall_rekord = URKNALL_MIN
         g.urknall()
-        self.assertEqual((g.schmieden, g.asche, g.stufen, g.veredelung[2]), (3, D(42), {"exp1"}, 4))
+        self.assertEqual((g.schmieden, g.asche, g.stufen, g.veredelung[2]), (3, D(42), {"exp1": 2}, 4))
         self.assertEqual(g.urknall_rekord, 0)
 
     def test_auto_schmiede_wartet_auf_die_knoten(self):
@@ -1274,16 +1276,18 @@ class SchmiedeTests(unittest.TestCase):
 
     def test_speichern_und_alter_stand(self):
         g = self.nach_urknall()
-        g.schmieden, g.asche, g.stufen, g.urknall_rekord = 2, D("12.5"), {"exp2"}, D("1e999")
+        g.schmieden, g.asche, g.stufen, g.urknall_rekord = 2, D("12.5"), {"exp2": 3}, D("1e999")
         g.veredelung[1] = 3
         d = g.to_dict()
         h = Game.from_dict(d)
         self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung, h.urknall_rekord),
-                         (2, D("12.5"), {"exp2"}, g.veredelung, D("1e999")))
+                         (2, D("12.5"), {"exp2": 3}, g.veredelung, D("1e999")))
+        d["stufen"] = ["exp1"]                              # Version 13/14: Liste
+        self.assertEqual(Game.from_dict(d).stufen, {"exp1": 1})
         for k in ("schmieden", "asche", "stufen", "veredelung", "urknall_rekord"):
             del d[k]
         h = Game.from_dict(d)
-        self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung), (0, 0, set(), [0] * len(h.rings)))
+        self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung), (0, 0, {}, [0] * len(h.rings)))
 
 
 class SterneVormerkenTests(unittest.TestCase):
