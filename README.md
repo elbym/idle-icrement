@@ -82,14 +82,16 @@ In den einzelnen Ansichten:
   Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
 - **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
   (`█▉▊▋▌▍▎▏░`). Schafft ein Ring mehr als eine Runde pro Bild, ist der Balken voll
-  und ein Zeichen wandert als Zeichen der Aktivität hindurch:
+  und ein Zeichen pendelt als Zeichen der Aktivität darin hin und her (Sinus: an den
+  Rändern langsam, in der Mitte schnell). Jeder Ring pendelt 6 % schneller als der vorige,
+  daher laufen die Zeichen auseinander und überlagern sich ab und zu wieder:
 
-  | Runden/s | Zeichen | Tempo |
+  | Runden/s | Zeichen | Pendel-Dauer (hin und zurück) |
   |---|---|---|
-  | unter 1e6 | `▒` | 1 Feld/s |
-  | ab 1e6 | `░` | 2 Felder/s |
-  | ab 1e20 | `▞` | 3 Felder/s |
-  | ab 1e100 | `▚` | 4 Felder/s |
+  | unter 1e6 | `▒` | 20 s |
+  | ab 1e6 | `░` | 14 s |
+  | ab 1e20 | `▞` | 10 s |
+  | ab 1e100 | `▚` | 7 s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
   Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
 - **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf

@@ -107,21 +107,27 @@ def log_ticks(v0: float, v1: float, min_ticks: int = 3) -> list[float]:
 BLOCK_VOLL = "█"
 BLOCK_LEER = "░"
 _ACHTEL = " ▏▎▍▌▋▊▉"   # Index = Achtel des Feldes; 0 kommt nicht vor (dann ░)
-# Voller Balken: ein Zeichen wandert als Lücke durch.
-# (ab Runden/s, Zeichen, Felder pro Sekunde), schnellste Stufe zuerst
-LAUF_STUFEN = ((1e100, "▚", 4.0), (1e20, "▞", 3.0), (1e6, "░", 2.0), (0.0, "▒", 1.0))
+# Voller Balken: ein Zeichen pendelt als Lücke hin und her (Sinus).
+# (ab Runden/s, Zeichen, Pendel-Frequenz in Hz), schnellste Stufe zuerst
+LAUF_STUFEN = ((1e100, "▚", 0.14), (1e20, "▞", 0.10), (1e6, "░", 0.07), (0.0, "▒", 0.05))
+# Jeder Ring pendelt um diesen Anteil schneller als der vorige und mit eigener
+# Phase: Die Zeichen laufen auseinander und überlagern sich ab und zu (Schwebung).
+PENDEL_VERSATZ = 0.06
+PENDEL_PHASE = 2.4   # Radiant je Ring (etwa der goldene Winkel)
 
 
-def balken(progress: float, speed: float, width: int, fps: float, t: float) -> str:
+def balken(progress: float, speed: float, width: int, fps: float, t: float, ring: int = 0) -> str:
     """Balken mit genau ``width`` + 2 Zeichen.
 
     Schafft ein Ring mehr als eine Runde pro Bild, sieht man den Fortschritt
     nicht mehr; dann ist der Balken voll und ein Lauf-Zeichen zeigt je nach
-    Runden/s in Stufe und Tempo die Aktivität (``t`` = Uhrzeit in Sekunden).
+    Runden/s in Stufe und Tempo die Aktivität (``t`` = Uhrzeit in Sekunden,
+    ``ring`` verstimmt das Pendel gegen die anderen Ringe).
     """
     if speed / fps >= 1.0:
-        zeichen, tempo = next((z, v) for ab, z, v in LAUF_STUFEN if speed >= ab)
-        pos = int(t * tempo) % width
+        zeichen, freq = next((z, f) for ab, z, f in LAUF_STUFEN if speed >= ab)
+        winkel = 2 * math.pi * freq * (1 + PENDEL_VERSATZ * ring) * t + PENDEL_PHASE * ring
+        pos = round((width - 1) * (0.5 - 0.5 * math.cos(winkel)))
         return "[" + BLOCK_VOLL * pos + zeichen + BLOCK_VOLL * (width - pos - 1) + "]"
     voll, rest = divmod(int(min(max(progress, 0.0), 1.0) * width * 8), 8)
     if voll >= width:

@@ -65,7 +65,8 @@ def _regeln(g: Game) -> list[Zeile]:
              f"der Ring auf Level {START_LEVEL} zurück. Sein Mult wächst danach {plain_simple(ASC_POWER)}-mal "
              "schneller, Level werden teurer."),
         ("", "• Der Balken zeigt die laufende Runde. Schafft ein Ring mehr als eine Runde pro Bild, "
-             f"ist er voll und ein Zeichen wandert hindurch; je schneller, desto rascher (Runden/s: {lauf})."),
+             f"ist er voll und ein Zeichen pendelt darin hin und her; je schneller, desto rascher (Runden/s: {lauf}). "
+             "Jeder Ring pendelt etwas anders, so laufen die Zeichen auseinander und treffen sich ab und zu."),
         ("h", "Prestige"),
         ("", f"• Ab {plain_simple(PRESTIGE_MIN)} Punkten [p]: Punkte und Ringe fangen von vorn an. Dafür steigen "
              f"Prestige-Mult (×{plain_simple(PRESTIGE_BASE)} je Zehnerpotenz mehr Punkte) und Exponent dauerhaft."),

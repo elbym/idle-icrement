@@ -581,11 +581,22 @@ class BalkenTest(unittest.TestCase):
             self.assertTrue(all(0x2580 <= ord(c) <= 0x259F for c in b[1:-1]), b)
         self.assertEqual(balken(0.5, 0.5, 4, 4, 0.0), "[██░░]")
         self.assertEqual(balken(0.5625, 0.5, 4, 4, 0.0), "[██▎░]")
-        # voll: Lauf-Zeichen wandert mit der Zeit, schnellere Stufe = anderes Zeichen
+        # voll: Pendel startet links, ist nach einer halben Periode (10 s bei ▒) rechts
         self.assertEqual(balken(0.0, 10, 4, 4, 0.0), "[▒███]")
-        self.assertEqual(balken(0.0, 10, 4, 4, 2.0), "[██▒█]")
-        self.assertEqual(balken(0.0, 1e30, 4, 4, 1.0), "[███▞]")
-        self.assertEqual(len(balken(0.0, 1e250, 20, 4, 123.4)), 22)
+        self.assertEqual(balken(0.0, 10, 4, 4, 10.0), "[███▒]")
+        self.assertIn("▞", balken(0.0, 1e30, 4, 4, 1.0))
+        self.assertEqual(len(balken(0.0, 1e250, 20, 4, 123.4, 9)), 22)
+
+    def test_pendel_laufen_auseinander_und_treffen_sich(self):
+        from kreislauf.diagramm import balken
+        # zwei Ringe über 10 Minuten in Zehntelsekunden: mal gleich, mal weit auseinander
+        abstand = [abs(balken(0, 10, 20, 4, i / 10, 0).index("▒") - balken(0, 10, 20, 4, i / 10, 1).index("▒"))
+                   for i in range(6000)]
+        self.assertGreater(abstand.count(0), 100)
+        self.assertGreater(max(abstand), 15)
+        # über eine Phase der Schwebung: lange Strecken im Gleichschritt
+        gleich = max(len(s) for s in "".join("x" if a <= 1 else " " for a in abstand).split())
+        self.assertGreater(gleich, 50)   # > 5 s fast übereinander
 
 
 class HilfeTest(unittest.TestCase):

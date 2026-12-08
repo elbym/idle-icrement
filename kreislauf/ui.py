@@ -874,7 +874,7 @@ class App:
             x = self.put(y, x, f"{(r.index + 1) % 10} {r.name:<8}", col | curses.A_BOLD if sel else col)
             x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
             speed = g.ring_speed(r, mods)
-            x = self.put(y, x, self.bar(r.progress, speed, bar_w), col)
+            x = self.put(y, x, self.bar(r.progress, speed, bar_w, r.index), col)
             x = self.put(y, x, f" {fmt(speed)} {fmt(r.mult)} {fmt(g.ring_gain(r, mods))}")
             x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
             if r.at_cap:
@@ -1086,8 +1086,8 @@ class App:
             self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
             y += 1
 
-    def bar(self, progress: float, speed: float, width: int) -> str:
-        return balken(progress, speed, width, self.fps, time.monotonic())
+    def bar(self, progress: float, speed: float, width: int, ring: int) -> str:
+        return balken(progress, speed, width, self.fps, time.monotonic(), ring)
 
 def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
     def _main(stdscr):
