@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 Kreislauf Idle: ein Idle-/Incremental-Spiel für das Terminal (Python, curses).
 Es ist ein eigenes Spiel mit eigenen Namen und Zahlen, inspiriert von Spielen
 wie „Revolution Idle“, aber **keine Nachbildung**. Übernimm keine Namen, Werte
@@ -12,9 +16,15 @@ Sprache: Oberfläche, Kommentare, Docstrings, Commit-Nachrichten und Doku sind
 python3 -m kreislauf                       # spielen (Standard: 4 Bilder/s)
 python3 -m kreislauf --fps 2 --save x.json # eigener Spielstand, weniger CPU
 python3 -m kreislauf --status              # Offline-Fortschritt verrechnen, Stand ausgeben
-python3 -m unittest discover -s tests      # alle Tests (< 0,1 s)
+python3 -m unittest discover -s tests      # alle Tests (~0,1 s)
+python3 -m unittest tests.test_game.PrestigeTests.test_prestige_resets_and_rewards  # ein Test
+python3 -m kreislauf --reset               # Spielstand löschen, neu beginnen
 python3 tools/referenz.py 18               # Referenzkurve neu erzeugen (~45 min!)
 ```
+
+Standard-Spielstand: `$XDG_DATA_HOME/kreislauf-idle/save.json` (sonst
+`~/.local/share/…`). Beim Testen immer `--save <kopie>` nutzen, nie den echten
+Stand des Nutzers.
 
 Keine Abhängigkeiten außer der Standardbibliothek (Python ≥ 3.10; unter
 Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
