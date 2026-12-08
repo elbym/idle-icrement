@@ -10,6 +10,7 @@ Stand der Stufen:
 | 4a | Grenzbruch: Punkte über 1,8e308, wiederholbare Upgrades | ✅ |
 | – | Chronik und Schatten: eigener Verlauf als Kurve, Vergleich mit einer Referenz-Strategie | ✅ |
 | 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
+| 5 | Abzeichen: 20 Stück über dem unteren Trennstrich, Liste in der Hilfe | ✅ |
 
 Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
 in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
@@ -56,7 +57,28 @@ Der Bot löst den Urknall aus, sobald sich die Funken verdoppeln würden
 Konstellationen in fester Reihenfolge (Lehrer, Läufer, Sammler, Schatz, …).
 Urknall-Herausforderungen versucht er nicht.
 
+## Abzeichen – Entscheidungen
+
+- Drei Gruppen: Ebenen (einmalig, Farbe der Ebene), Stufen (ein Platz, Farbe
+  Bronze → Silber → Gold, damit die Leiste ruhig bleibt), Besondere (geheim).
+- Dauerhaft: gespeichert wird je Abzeichen die höchste Stufe; keine Ebene setzt
+  sie zurück. Alte Spielstände (bis Version 6) bekommen bei der ersten Prüfung
+  alles, was ihr Stand schon erfüllt.
+- Keine festen Zeitziele („Unendlichkeit unter 1 h“): Die hängen zu sehr an der
+  Balance. Für Tempo gibt es „Schattenläufer“ und „Blitz“.
+- Nur einspaltige Symbole (Test prüft `east_asian_width`), keine Emoji.
+- „Ausgeschlafen“ (8 h offline) lässt sich nicht aus dem Stand ableiten und wird
+  in `catch_up` vergeben.
+
 ## Offene Ideen
+
+- **Prestige-Exponent schaukelt sich auf** (gefunden am 2026-12-08 an einem echten
+  Spielstand): Der Bot, der nach der ersten Beförderung nicht mehr befördert,
+  erreicht die erste Unendlichkeit nach 26 min statt nach 3 h 10 (Referenz).
+  Ab etwa 1e60 Punkten treiben sich Exponent und Punkte gegenseitig hoch;
+  Beförderungen setzen das zurück und sind damit eine Falle. Vorschlag: Exponent
+  dämpfen, Bot anpassen, beide Spielweisen simulieren, Referenz neu erzeugen.
+  Danach die Schwellen der Abzeichen „Karriere“ und „Schattenläufer“ prüfen.
 
 - Urknall-Herausforderungen per Simulation prüfen (vor allem „Einsamkeit“).
 - Der Fortschrittswert der Chronik ist innerhalb eines Urknall-Durchlaufs fast

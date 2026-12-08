@@ -12,6 +12,7 @@ import time
 
 from .chronik import EVENTS, plain_lead, reference
 from . import hilfe
+from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, farbe, titel
 from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
     PRESTIGE_MIN,
@@ -23,7 +24,7 @@ from .game import (
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
 from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
-from .numbers import NUM_WIDTH, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
+from .numbers import NUM_WIDTH, ONE, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
 
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
@@ -98,6 +99,7 @@ class App:
         self.confirm_until = 0.0
         self.pairs: dict[str, int] = {}
         self.window = 0  # Index in WINDOWS
+        self.beste_gewinne: dict = {}  # bester UP-/Funken-Gewinn im laufenden Durchlauf (nur Anzeige)
         self.hilfe: int | None = None  # offene Hilfe-Seite, None = zu
         self.hilfe_scroll = 0
         self._hilfe_cache: tuple = ((), [])  # (Schlüssel, Zeilen): nicht jedes Bild neu umbrechen
@@ -133,6 +135,12 @@ class App:
             self.pairs["ok"] = curses.color_pair(base)
             self.pairs["warn"] = curses.color_pair(base + 1)
             self.pairs["inf"] = curses.color_pair(base + 2)
+            # Abzeichen-Stufen: Bronze, Silber, Gold (Ersatz bei 8 Farben)
+            for j, (name, c256, c8) in enumerate((("bronze", 130, curses.COLOR_YELLOW),
+                                                   ("silber", 250, curses.COLOR_WHITE),
+                                                   ("gold", 220, curses.COLOR_YELLOW)), start=base + 3):
+                curses.init_pair(j, c256 if many else c8, bg)
+                self.pairs[name] = curses.color_pair(j)
 
     def color(self, name: str) -> int:
         return self.pairs.get(name, 0)
@@ -153,6 +161,8 @@ class App:
             if self.game.infinities > before[0]:
                 n = self.game.infinities - before[0]
                 self.flash(f"∞ Unendlichkeit erreicht ({n}×)! Jetzt {plain(self.game.up)} UP", 6)
+            if self.game.neue_abzeichen:
+                self.melde_abzeichen()
             if now - last_save >= AUTOSAVE_SECONDS:
                 self.save()
                 last_save = now
@@ -163,6 +173,15 @@ class App:
             if not self.handle(key):
                 break
         self.save()
+
+    def melde_abzeichen(self) -> None:
+        """Eine Meldung für alle neuen Abzeichen; eine laufende Meldung wird ergänzt, nicht verdrängt."""
+        neu = [titel(ABZEICHEN_BY_KEY[k], st) for k, st in self.game.neue_abzeichen]
+        self.game.neue_abzeichen.clear()
+        text = "★ Abzeichen: " + ", ".join(neu[:3]) + (f" und {len(neu) - 3} weitere" if len(neu) > 3 else "")
+        if self.message and time.monotonic() < self.message_until:
+            text = f"{self.message}  ·  {text}"
+        self.flash(text, 8)
 
     def save(self) -> None:
         try:
@@ -662,7 +681,8 @@ class App:
         self.put(4, 0, "─" * (w - 1), dim)
 
         if self.hilfe is None:
-            getattr(self, "draw_" + self.view)(TOP, h - 4)
+            getattr(self, "draw_" + self.view)(TOP, h - 5)
+            self.draw_abzeichen(h - 5)
 
         # Fußzeile
         self.put(h - 4, 0, "─" * (w - 1), dim)
@@ -678,6 +698,21 @@ class App:
                 self.put(h - 2, w - 11, "[?] Hilfe", dim)
             self.put(h - 1, 1, self.global_help(), dim)
         scr.refresh()
+
+    def draw_abzeichen(self, y: int) -> None:
+        """Leiste über dem unteren Trennstrich: erreichte Abzeichen farbig, fehlende als ·."""
+        w = self.scr.getmaxyx()[1]
+        x = 1
+        for a in ABZEICHEN:
+            stufe = self.game.abzeichen.get(a.key, 0)
+            if stufe:
+                x = self.put(y, x, a.symbol, self.color(farbe(a, stufe)) | curses.A_BOLD) + 1
+            else:
+                x = self.put(y, x, "·", curses.A_DIM) + 1
+        n = sum(1 for a in ABZEICHEN if self.game.abzeichen.get(a.key))
+        info = f"Abzeichen {n:>2}/{len(ABZEICHEN)}"
+        if x + 2 <= w - 2 - len(info):
+            self.put(y, w - 2 - len(info), info, curses.A_DIM)
 
     def global_help(self) -> str:
         return GLOBAL_HELP_K if self.game.urknall_unlocked() else GLOBAL_HELP
@@ -1041,12 +1076,49 @@ class App:
                 self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>2} Level gewinnt   [+/-]")
             elif name == "infinity":
                 if g.broken():
-                    self.put(y, x + 2, f"wenn UP-Gewinn ≥ ×{fmt(g.auto['infinity_factor'])} × aktuelle UP   [+/-]")
+                    status = self._schwelle("infinity", g.infinities, g.up_gain(),
+                                            g.up * D(repr(g.auto["infinity_factor"])), g.can_infinity(), "UP")
+                    self.put(y, x + 2, f"wenn UP-Gewinn ≥ ×{fmt(g.auto['infinity_factor'])} × aktuelle UP   [+/-]",
+                             status[1] if status[2] else 0)
+                    y += 1
+                    self.put(y, x + 2, status[0], status[1])
                 else:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
             elif name == "urknall":
-                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Funken insgesamt   [+/-]")
+                status = self._schwelle("urknall", g.urknalls, g.funken_gain(),
+                                        max(ONE, g.funken_total * D(repr(g.auto["urknall_factor"]))), g.can_urknall(), "Funken")
+                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Funken insgesamt   [+/-]",
+                         status[1] if status[2] else 0)
+                y += 1
+                self.put(y, x + 2, status[0], status[1])
             y += 1
+
+    def _schwelle(self, art: str, runde: int, gain, need, moeglich: bool, einheit: str) -> tuple[str, int, bool]:
+        """Stand einer Automatik-Schwelle: (Text, Farbe, kaum erreichbar).
+
+        Kaum erreichbar heißt: nötig ist mehr als das Zehnfache des besten Gewinns
+        aus laufendem und vorigem Durchlauf. Geurteilt wird erst nach einem ganzen
+        Durchlauf oder 60 s Beobachtung (gemerkt nur für die Anzeige).
+        """
+        jetzt = time.monotonic()
+        m = self.beste_gewinne.get(art)
+        if m is None:
+            m = self.beste_gewinne[art] = {"runde": runde, "jetzt": gain, "vorher": None, "seit": jetzt}
+        elif m["runde"] != runde:
+            m.update(runde=runde, vorher=m["jetzt"], jetzt=gain)
+        m["jetzt"] = max(m["jetzt"], gain)
+        warn = self.color("warn")
+        if not moeglich:
+            text = "Punkte noch unter der Grenze" if art == "infinity" else f"erst ab {plain(URKNALL_MIN)} Punkten"
+            return text, curses.A_DIM, False
+        if gain >= need:
+            return f"bereit: +{fmt(gain)} {einheit}", self.color("ok") | curses.A_BOLD, False
+        beste = max(m["jetzt"], m["vorher"] or ZERO)
+        geurteilt = m["vorher"] is not None or jetzt - m["seit"] >= 60
+        if geurteilt and need > beste * 10:
+            return (f"kaum erreichbar: nötig {fmt(need)} {einheit}, bisher max. +{fmt(beste)} – [-] senken",
+                    warn | curses.A_BOLD, True)
+        return f"wartet: jetzt +{fmt(gain)} von nötigen {fmt(need)} {einheit}", warn, False
 
     def draw_urknall(self, y: int, bottom: int) -> None:
         g = self.game

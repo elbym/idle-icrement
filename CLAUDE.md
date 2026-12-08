@@ -39,6 +39,7 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/numbers.py` | `Decimal`-Kontext (prec 30, Emax 1e15) und **alle** Zahlenformate |
 | `kreislauf/chronik.py` | Fortschrittswert, Verlauf (`History`), Referenz (`Reference`), Vorsprung zum Schatten |
 | `kreislauf/diagramm.py` | Braille-Liniendiagramm und logarithmische Achse, ohne curses (testbar) |
+| `kreislauf/abzeichen.py` | Abzeichen (Daten und Prüfungen, ohne Import von `game`) und die gemeinsamen Abfragen `erreicht()`/`bekannt()` für Ebenen |
 | `kreislauf/hilfe.py` | Texte des Hilfe-Dialogs (`?`/`h`), Zahlen aus den Spielkonstanten, spätere Ebenen erst nach Freischaltung |
 | `kreislauf/ui.py` | curses-Oberfläche: Klasse `App`, Ansichten, Tasten |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
@@ -65,6 +66,9 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
   das Ergebnis fast unabhängig von der Bildrate. Danach ruft `tick` `automate()`.
 - `catch_up()` (Offline) läuft in höchstens 2000 Schritten über höchstens 24 h.
 - `buy_all()` nutzt einen Heap (wichtig für die CPU-Last bei voller Automatik).
+- Abzeichen: `tick` ruft höchstens einmal pro Sekunde `pruefe_abzeichen()`; Stufen
+  steigen nur (`vergib_abzeichen`), kein `_reset_*` fasst `abzeichen` an. Neue
+  Abzeichen landen in `neue_abzeichen` (nicht gespeichert), die UI meldet sie.
 
 ## Harte Regeln
 
@@ -84,7 +88,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 6), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 7), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die

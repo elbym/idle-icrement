@@ -655,7 +655,7 @@ class HilfeTest(unittest.TestCase):
         g.promotions = 1
         g.upgrades = {"grenzbruch", "challenges"}
         g.events = {"prestige": 300.0, "urknall": 30000.0}
-        regeln, _, meilen = self.seiten(g, 60)
+        regeln, _, meilen, abz = self.seiten(g, 60)
         self.assertIn("Urknall", regeln)
         self.assertIn("1,798e308", regeln)
         self.assertIn("✓ Grenzbruch", meilen)        # gekauft, auch ohne Eintrag in der Chronik
@@ -665,6 +665,83 @@ class HilfeTest(unittest.TestCase):
         self.assertIn("✓ Erstes Prestige", meilen)
         self.assertIn("✓   3", meilen)
         self.assertIn("·   5", meilen)
+
+
+class AbzeichenTest(unittest.TestCase):
+    def test_symbole_einspaltig_und_eindeutig(self):
+        import unicodedata
+        from kreislauf.abzeichen import ABZEICHEN
+        self.assertEqual(len({a.key for a in ABZEICHEN}), len(ABZEICHEN))
+        self.assertEqual(len({a.symbol for a in ABZEICHEN}), len(ABZEICHEN))
+        for a in ABZEICHEN:
+            self.assertEqual(len(a.symbol), 1, a.key)
+            self.assertNotIn(unicodedata.east_asian_width(a.symbol), ("W", "F"), a.key)
+
+    def test_neues_spiel_ohne_abzeichen(self):
+        g = Game()
+        g.pruefe_abzeichen()
+        self.assertEqual(g.abzeichen, {})
+
+    def test_stufen_steigen_und_bleiben(self):
+        g = Game()
+        g.prestiges = 150
+        g.pruefe_abzeichen()
+        self.assertEqual(g.abzeichen["prestige"], 2)          # Silber
+        self.assertEqual(g.abzeichen["neustart"], 1)
+        self.assertIn(("prestige", 2), g.neue_abzeichen)
+        g.neue_abzeichen.clear()
+        g.prestiges = 0                                       # z. B. nach einem Zurücksetzen
+        g._reset_urknall()
+        g.pruefe_abzeichen()
+        self.assertEqual(g.abzeichen["prestige"], 2)
+        self.assertEqual(g.neue_abzeichen, [])
+        g.prestiges = 1000
+        g.pruefe_abzeichen()
+        self.assertEqual(g.abzeichen["prestige"], 3)          # Gold
+        self.assertEqual(g.neue_abzeichen, [("prestige", 3)])
+
+    def test_tick_prueft_hoechstens_einmal_pro_sekunde(self):
+        g = Game()
+        g.prestiges = 10
+        g.tick(0.5)
+        self.assertNotIn("prestige", g.abzeichen)
+        g.tick(0.6)
+        self.assertEqual(g.abzeichen["prestige"], 1)
+
+    def test_ausgeschlafen_nur_bei_langem_offline(self):
+        from kreislauf.abzeichen import AUSGESCHLAFEN_S
+        g = Game()
+        g.catch_up(AUSGESCHLAFEN_S - 60, max_steps=10)
+        self.assertNotIn("ausgeschlafen", g.abzeichen)
+        g.catch_up(AUSGESCHLAFEN_S, max_steps=10)
+        self.assertEqual(g.abzeichen["ausgeschlafen"], 1)
+
+    def test_speichern_und_alte_staende(self):
+        g = Game()
+        g.abzeichen = {"prestige": 2, "blitz": 1}
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.abzeichen, {"prestige": 2, "blitz": 1})
+        d = g.to_dict()
+        d["version"] = 6
+        del d["abzeichen"]
+        d["prestiges"] = 12
+        alt = Game.from_dict(d)
+        self.assertEqual(alt.abzeichen, {})
+        alt.pruefe_abzeichen()                                # erste Prüfung holt alles nach
+        self.assertEqual(alt.abzeichen["prestige"], 1)
+        d["abzeichen"] = {"prestige": 9, "gibts_nicht": 1, "blitz": 0}
+        self.assertEqual(Game.from_dict(d).abzeichen, {"prestige": 3})
+
+    def test_hilfe_verraet_geheime_nicht(self):
+        from kreislauf import hilfe
+        g = Game()
+        text = "\n".join(t for _, t in hilfe.zeilen(3, g, 110, "", []))
+        self.assertNotIn("Schatten", text)
+        self.assertNotIn("Energie", text)                     # Ebene Unendlichkeit noch unbekannt
+        self.assertIn("Prestiges", text)
+        g.abzeichen["blitz"] = 1
+        g.fastest_inf = 5.0
+        self.assertIn("Blitz", "\n".join(t for _, t in hilfe.zeilen(3, g, 110, "", [])))
 
 
 class UrknallTest(unittest.TestCase):

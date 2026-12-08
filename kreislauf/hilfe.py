@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import textwrap
 
+from .abzeichen import ABZEICHEN, STUFEN, bekannt, erreicht
 from .chronik import EVENTS
 from .diagramm import LAUF_STUFEN
 from .game import (
@@ -32,28 +33,16 @@ from .infinity import CHALLENGES, INF_LIMIT, UPGRADE_BY_KEY
 from .numbers import plain_simple, plain_time
 from .urknall import MILESTONES, URKNALL_MIN
 
-SEITEN = ["Regeln", "Tasten", "Meilensteine"]
-DIALOG_TASTEN = "[Tab]/[←→] Seite  [1-3] Seite wählen  [↑↓] blättern  [Esc]/[q]/[?] schließen"
+SEITEN = ["Regeln", "Tasten", "Meilensteine", "Abzeichen"]
+DIALOG_TASTEN = "[Tab]/[←→] Seite  [1-4] Seite wählen  [↑↓] blättern  [Esc]/[q]/[?] schließen"
 
 Zeile = tuple[str, str]   # (Stil, Text); Stil: "h" Überschrift, "ok" erreicht, "dim" gedämpft, "" normal
-
-
-def _bekannt(g: Game) -> dict[str, bool]:
-    """Ebenen, die der Spieler schon erreicht hat (auch wenn ein Urknall sie zurückgesetzt hat)."""
-    alt = g.urknalls > 0  # wer einen Urknall hatte, kennt alles darunter
-    return {
-        "promotion": alt or g.promotion_unlocked() or "promotion" in g.events,
-        "infinity": alt or g.infinity_unlocked() or "infinity" in g.events,
-        "challenges": alt or g.has("challenges") or bool(g.challenges_done),
-        "grenzbruch": alt or g.broken() or "grenzbruch" in g.events,
-        "urknall": g.urknall_unlocked(),
-    }
 
 
 def _regeln(g: Game) -> list[Zeile]:
     erste = ", ".join(str(m) for m in MILESTONE_FIRST)
     lauf = ", ".join(plain_simple(st[0]) for st in reversed(LAUF_STUFEN) if st[0])
-    k = _bekannt(g)
+    k = bekannt(g)
     z: list[Zeile] = [
         ("h", "Ringe"),
         ("", "• Jeder Ring dreht Runden. Jede Runde bringt Punkte = (Produkt aller Ring-Mults "
@@ -142,22 +131,14 @@ def _meilensteine(g: Game) -> list[Zeile]:
         "grenzbruch": f"Upgrade „Grenzbruch“ für {plain_simple(UPGRADE_BY_KEY['grenzbruch'].cost)} UP",
         "urknall": f"{plain_simple(URKNALL_MIN)} Punkte nach dem Grenzbruch, dann [k]",
     }
-    # Erreicht laut Spielstand (für alte Stände ohne Zeitstempel in der Chronik)
-    erreicht = {
-        "prestige": g.prestiges > 0,
-        "promotion": g.promotions > 0,
-        "infinity": g.infinities > 0,
-        "challenges": len(set(g.challenges_done)) >= len(CHALLENGES),
-        "grenzbruch": g.broken(),
-        "urknall": g.urknalls > 0,
-    }
-    k = _bekannt(g)
+    ziel = erreicht(g)
+    k = bekannt(g)
     sichtbar = {"prestige": True, "promotion": True, "infinity": k["promotion"],
                 "challenges": k["challenges"], "grenzbruch": k["infinity"], "urknall": k["grenzbruch"]}
     z: list[Zeile] = [("h", "Ziele")]
     naechstes = True
     for key, name in EVENTS:
-        if key in g.events or erreicht[key]:
+        if key in g.events or ziel[key]:
             zeit = f"nach {plain_time(g.events[key])}" if key in g.events else ""
             z.append(("ok", f"  ✓ {name:<24} {zeit}".rstrip()))
         elif sichtbar[key] or naechstes:
@@ -180,14 +161,35 @@ def _meilensteine(g: Game) -> list[Zeile]:
     return z
 
 
+def _abzeichen(g: Game) -> list[Zeile]:
+    k = bekannt(g)
+    n = sum(1 for a in ABZEICHEN if g.abzeichen.get(a.key))
+    z: list[Zeile] = [("", f"Erreicht: {n} von {len(ABZEICHEN)}. Sie bleiben für immer, auch nach jedem Zurücksetzen.")]
+    gruppen = (("Ebenen", lambda a: a.stufen == 1 and not a.geheim),
+               ("Stufen: Bronze / Silber / Gold", lambda a: a.stufen > 1),
+               ("Besondere (geheim, bis du sie hast)", lambda a: a.geheim))
+    for titel_, passt in gruppen:
+        z.append(("h", titel_))
+        for a in filter(passt, ABZEICHEN):
+            stufe = g.abzeichen.get(a.key, 0)
+            if stufe == 0 and (a.geheim or (a.ebene and not k[a.ebene])):
+                z.append(("dim", "  · ???"))
+                continue
+            marke = ("✓ " + STUFEN[stufe - 1] if a.stufen > 1 else "✓") if stufe else ""
+            z.append(("ok" if stufe else "", f"  {a.symbol} {a.name:<15} {a.bedingung:<52} {marke}".rstrip()))
+    return z
+
+
 def zeilen(seite: int, g: Game, width: int, global_help: str, views: list[tuple[str, str]]) -> list[Zeile]:
     """Fertig umbrochene Zeilen einer Seite, jede höchstens ``width`` Zeichen."""
     if seite == 0:
         roh = _regeln(g)
     elif seite == 1:
         roh = _tasten(global_help, views)
-    else:
+    elif seite == 2:
         roh = _meilensteine(g)
+    else:
+        roh = _abzeichen(g)
     out: list[Zeile] = []
     for stil, text in roh:
         if stil == "h" and out:

@@ -34,6 +34,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
+from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, AUSGESCHLAFEN_S
 from .chronik import History, progress_index
 from .infinity import (
     BREAK_UP_POWER,
@@ -64,7 +65,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 6
+SAVE_VERSION = 7
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -342,6 +343,10 @@ class Game:
     events: dict[str, float] = field(default_factory=dict)   # erstes Auftreten (Spielzeit)
     history: History = field(default_factory=History)
     last_saved: float = field(default_factory=time.time)
+    abzeichen: dict[str, int] = field(default_factory=dict)   # Schlüssel -> höchste Stufe, nie zurückgesetzt
+    # nicht gespeichert: neu vergebene Abzeichen für eine Meldung, Zeit bis zur nächsten Prüfung
+    neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
+    abzeichen_timer: float = field(default=0.0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.apply_rules()
@@ -545,6 +550,23 @@ class Game:
         if self.total_time >= self.history.next_time():
             self.history.record(self.total_time, self.progress())
         self.automate()
+        self.abzeichen_timer += dt
+        if self.abzeichen_timer >= 1.0:  # Abzeichen höchstens einmal pro Sekunde prüfen
+            self.abzeichen_timer = 0.0
+            self.pruefe_abzeichen()
+
+    # --- Abzeichen ---------------------------------------------------------------
+    def pruefe_abzeichen(self) -> None:
+        """Vergibt neu erreichte Stufen; schon volle Abzeichen werden nicht mehr geprüft."""
+        for a in ABZEICHEN:
+            if self.abzeichen.get(a.key, 0) < a.stufen:
+                self.vergib_abzeichen(a.key, min(a.stufen, a.stufe(self)))
+
+    def vergib_abzeichen(self, key: str, stufe: int) -> None:
+        """Hebt ein Abzeichen auf ``stufe`` (nie zurück) und merkt es für eine Meldung vor."""
+        if stufe > self.abzeichen.get(key, 0):
+            self.abzeichen[key] = stufe
+            self.neue_abzeichen.append((key, stufe))
 
     def _tick_generators(self, dt: float) -> None:
         if not self.gens_active():
@@ -582,6 +604,8 @@ class Game:
         dt = seconds / steps
         for _ in range(steps):
             self.tick(dt)
+        if seconds >= AUSGESCHLAFEN_S:
+            self.vergib_abzeichen("ausgeschlafen", 1)
         return max(ZERO, self.score - before)
 
     # --- Chronik ----------------------------------------------------------------
@@ -1049,6 +1073,7 @@ class Game:
             "events": self.events,
             "history": self.history.to_dict(),
             "last_saved": self.last_saved,
+            "abzeichen": dict(self.abzeichen),
         }
 
     @classmethod
@@ -1110,6 +1135,9 @@ class Game:
             events={k: float(v) for k, v in d.get("events", {}).items()},
             history=History.from_dict(d.get("history"), total_time),
             last_saved=float(d["last_saved"]),
+            # vor Version 7 leer: Die erste Prüfung vergibt dann alles, was der Stand schon erfüllt
+            abzeichen={k: min(int(v), ABZEICHEN_BY_KEY[k].stufen)
+                       for k, v in d.get("abzeichen", {}).items() if k in ABZEICHEN_BY_KEY and int(v) > 0},
         )
 
     def save(self, path: str) -> None:

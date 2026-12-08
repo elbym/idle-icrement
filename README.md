@@ -235,8 +235,22 @@ In den einzelnen Ansichten:
   auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
   Unendlichkeit nicht verloren geht.
+  Unter Auto-Unendlichkeit (nach dem Grenzbruch) und Auto-Urknall steht, ob die Schwelle
+  gerade erreicht ist: grün „bereit“, gelb „wartet“ mit jetzigem und nötigem Gewinn,
+  gelb und fett „kaum erreichbar“, wenn die Schwelle mehr als das Zehnfache des besten
+  Gewinns der letzten Durchläufe verlangt. Dann hilft `-`.
 - **Offline-Fortschritt:** Beim Start wird die Zeit seit dem letzten Speichern
   nachgerechnet, höchstens 24 Stunden.
+- **Abzeichen** stehen als bunte Symbole über dem unteren Trennstrich (fehlende als `·`).
+  Einmal erreicht, bleiben sie für immer, auch nach jedem Zurücksetzen. Die Liste mit
+  allen Bedingungen steht in der Hilfe (`?`, Seite 4). Abzeichen späterer Ebenen und die
+  besonderen Abzeichen zeigt sie erst, wenn man sie kennt bzw. hat.
+
+  | Gruppe | Abzeichen |
+  |---|---|
+  | Ebenen (einmalig) | `◆` erstes Prestige · `▲` erste Beförderung · `∞` erste Unendlichkeit · `⚑` alle Herausforderungen · `✦` Grenzbruch · `☼` erster Urknall |
+  | Stufen (Bronze / Silber / Gold) | `◇` 10/100/1000 Prestiges · `○` 10/100/1000 Unendlichkeiten · `♦` 5 Ringe / alle Ringe / alle mit Ascension · `♠` ein Ring mit 5/25/100 Ascensions · `♣` ein Beförderungs-Bonus auf Level 10/30/80 · `■` 1e100/1e1000/1e3000 Punkte · `≈` 1e6/1e20/1e100 Energie · `☆` 5/10/15 Upgrades |
+  | Besondere (geheim) | sechs Stück, Bedingungen verrät erst das Abzeichen selbst |
 
 ## Ausbaustufen
 
@@ -247,6 +261,7 @@ In den einzelnen Ansichten:
    - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
    - Chronik und Schatten ✅
    - 4b ✅ Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen
+5. ✅ Abzeichen (20 Stück, davon 8 mit Bronze/Silber/Gold)
 
 Der Plan und die Entscheidungen dazu stehen in [docs/plan.md](docs/plan.md).
 
