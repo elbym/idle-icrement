@@ -6,10 +6,9 @@ import argparse
 import locale
 import os
 import sys
-import time
 
-from .game import Game, default_save_path
-from .numbers import fmt_exp, plain, plain_time
+from .game import Game, default_save_path, oeffne
+from .numbers import fmt_exp, plain
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,21 +28,10 @@ def main(argv: list[str] | None = None) -> int:
         os.remove(args.save)
     if os.path.exists(args.save):
         try:
-            game = Game.load(args.save)
+            game, message = oeffne(args.save, lambda text: print(text, flush=True), verbund=bool(args.pool))
         except (OSError, ValueError, KeyError) as e:
             print(f"Spielstand konnte nicht geladen werden: {e}", file=sys.stderr)
             return 1
-        if not args.pool:
-            game.set_partners([])  # Verbund-Boni gibt es nur mit --pool
-        away = time.time() - game.last_saved
-        if away > 10:
-            infs, up = game.infinities, game.up
-            gained = game.catch_up(away)
-            message = f"Willkommen zurück! {plain_time(away)} offline"
-            if game.infinities > infs:
-                message += f" → {game.infinities - infs}× Unendlichkeit, +{plain(game.up - up)} UP"
-            else:
-                message += f" → +{plain(gained)} Punkte"
     else:
         game = Game()
         message = "Willkommen! Kaufe Level für Rot mit [1] oder [Enter]."

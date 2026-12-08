@@ -21,6 +21,8 @@ SPARK_POWER = D(4)
 # Anteil der Beförderungs-Level, der einen Urknall übersteht
 KEEP_LEVELS = {1: 0.5, 12: 0.9}   # Meilenstein (Anzahl Urknalls) → Anteil
 KEEP_LEVELS_NODE = 0.75           # Funken-Knoten „Erinnerung“
+# Auto-Unendlichkeit wartet nach einem Urknall so lange, solange Konstellations-Plätze frei sind
+STAR_GRACE = 120.0
 LEHRER_LEVELS = 10            # Konstellation „Lehrer“
 GEDAECHTNIS_LEVELS = 5        # Belohnung „Gedächtnislos“
 
@@ -42,7 +44,7 @@ MILESTONES = [
 ]
 
 # Upgrades, die mit dem ersten Meilenstein einen Urknall überstehen
-KEPT_UPGRADES = {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "chronik", "schatten"}
+KEPT_UPGRADES = {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "auto_upgrade", "chronik", "schatten"}
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ NODES = [
     Node("grenzgaenger", "Grenzgänger", "Grenzbruch-Bonus ^3 → ^3,5", D(15), ("tiefenzeit",)),
     Node("urfeuer", "Urfeuer", "Mult-Zuwachs × (1 + Funken insgesamt)", D(25), ("tiefenzeit", "kernkraft")),
     Node("sternenstaub2", "Sternenstaub II", "+1 Konstellations-Platz", D(50), ("sternenstaub", "urfeuer")),
+    Node("blasebalg", "Blasebalg", "Auto-Schmiede (in der Automatik-Ansicht)", D(10), ("uhrwerk",)),
+    Node("kartenspiel", "Kartenspiel", "schaltet den Roguelike-Lauf frei (eigener Spielstand, Reiter „Roguelike“)", D(1)),
 ]
 NODE_BY_KEY = {n.key: n for n in NODES}
 
@@ -107,3 +111,45 @@ U_CHALLENGES = [
     UChallenge("gedaechtnislos", "Gedächtnislos", "Beförderungs-Boni wirken nicht", "+5 Level auf jeden Beförderungs-Bonus"),
 ]
 U_CHALLENGE_BY_KEY = {c.key: c for c in U_CHALLENGES}
+
+
+# --- Sternenschmiede (Ansicht „Schmiede“) ---------------------------------------
+# Schmieden kosten Funken und bleiben über den Urknall. Jede erzeugt Asche:
+#   Asche/s = Schmieden · ASCHE_RATE · (Stellen des Urknall-Rekords / 1000)^ASCHE_POWER
+# Der Urknall-Rekord sind die besten Punkte im laufenden Urknall-Durchlauf.
+SCHMIEDE_KOSTEN = D(5)          # erste Schmiede, in Funken
+SCHMIEDE_FAKTOR = D(2)          # jede weitere ×2 …
+SCHMIEDE_AUFSCHLAG = D("1.1")   # … mit wachsendem Aufschlag (wie REBUY_GROWTH)
+ASCHE_RATE = 0.1
+ASCHE_POWER = 2.0
+
+# Veredeln: Ring-Mult^(1 + VEREDEL_STUFE · Stufe). Kosten in Asche:
+#   VEREDEL_KOSTEN · VEREDEL_RING^Ring · VEREDEL_FAKTOR^Stufe
+VEREDEL_STUFE = 0.1
+VEREDEL_KOSTEN = D(50)
+VEREDEL_RING = D("1.5")
+VEREDEL_FAKTOR = D(3)
+
+
+@dataclass(frozen=True)
+class Stufe:
+    """Weitere Stufen eines Unendlichkeits-Upgrades: dauerhaft, beliebig oft, wirken, solange das
+    Upgrade gekauft ist. Preis der Stufe n+1: cost · STUFE_FAKTOR^n · STUFE_AUFSCHLAG^(n(n−1)/2)."""
+    key: str      # Schlüssel des Upgrades
+    name: str
+    desc: str     # Wirkung je Stufe
+    cost: D       # Asche für die erste Stufe
+
+
+STUFE_FAKTOR = D(10)
+STUFE_AUFSCHLAG = D(2)
+
+STUFEN = [
+    Stufe("exp1", "Exponent I+", "je Stufe +0,02 auf den Exponenten (Grundwert +0,01)", D(200)),
+    Stufe("prestige_time", "Geduld+", "je Stufe +0,05 Hochzahl je Verdopplung der Laufzeit", D(500)),
+    Stufe("inf_speed", "Erfahrung zählt+", "je Stufe +0,3 Hochzahl auf (1 + Unendlichkeiten)", D(1000)),
+    Stufe("exp2", "Exponent II+", "je Stufe +0,04 auf den Exponenten (Grundwert +0,02)", D(2000)),
+    Stufe("asc_plus", "Aufwind+", "je Stufe +4 Aufstiegskraft (Grundwert +2)", D(3000)),
+    Stufe("up_mult", "Doppelte Punkte+", "je Stufe UP ×5 (Grundwert ×2)", D(5000)),
+]
+STUFE_BY_KEY = {s.key: s for s in STUFEN}

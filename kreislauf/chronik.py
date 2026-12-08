@@ -16,6 +16,7 @@ Spielstand klein, egal wie lange gespielt wird.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ EVENTS = [
 REFERENCE_PATH = os.path.join(os.path.dirname(__file__), "referenz.json")
 
 
+@functools.lru_cache(maxsize=16)   # UP und Funken insgesamt ändern sich selten, progress() läuft jedes Bild
 def digits(x: D) -> float:
     """Anzahl Stellen als Kommazahl: log10(1 + x)."""
     return float(log10(x + 1))

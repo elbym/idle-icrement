@@ -10,7 +10,8 @@ Stand der Stufen:
 | 4a | Grenzbruch: Punkte über 1,8e308, wiederholbare Upgrades | ✅ |
 | – | Chronik und Schatten: eigener Verlauf als Kurve, Vergleich mit einer Referenz-Strategie | ✅ |
 | 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
-| V | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | ✅ |
+| 5 | Abzeichen: 20 Stück über dem unteren Trennstrich, Liste in der Hilfe | ✅ |
+| 6 | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | ✅ |
 
 Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
 in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
@@ -42,25 +43,206 @@ spürbar schneller und bekommt neue Werkzeuge.
   Unendlichkeit nach einem Urknall änderbar bzw. startbar. Die Konstellationen
   bleiben dadurch eine echte Entscheidung, und eine Herausforderung läuft immer
   über fast einen ganzen Urknall-Durchlauf.
+- **Auto-Unendlichkeit wartet auf freie Sterne** (2026-12-08): Sie löste nach dem
+  Urknall in Sekundenbruchteilen aus, das Fenster für die Konstellationen war
+  praktisch zu (ein echter Stand hatte 1 von 3 Plätzen belegt). Jetzt wartet sie bis
+  zu `STAR_GRACE` (120 s), solange Plätze frei sind; Kopfzeile 3 zeigt „☆ Sterne frei“.
+  Ein Zeitlimit statt „warten, bis belegt“, damit offline nichts stillsteht.
+- **Urknall-Ringe** (2026-12-08): 6 Ringe nach dem ersten Urknall (Nebel 1e40/1,58/×3 …
+  Kern 1e190/1,78/×1000 auf den Mult-Zuwachs). Simulation (Referenz-Bot, 18 h):
+
+  | Urknall | ohne | ×3 … ×1000 | ×10 … ×1e6 |
+  |---|---|---|---|
+  | 2 | 13:06 | 12:02 | 11:58 |
+  | 3 | 15:35 | 13:39 | 13:27 |
+  | 4 | 17:40 | 14:52 | 14:35 |
+  | 5–7 | – | 15:51 / 16:44 / 17:40 | 15:31 / 16:25 / 17:19 |
+
+  Die Faktoren ändern wenig; die Wirkung kommt von den 6 weiteren Faktoren im
+  Produkt der Ring-Mults (hoch Exponent). Durchläufe pendeln sich bei ~55 min ein.
+  Hebel für langsamer: höhere Grundkosten, nicht kleinere Faktoren.
+- **Urknall-Ringe über Meilensteine** (2026-12-08): Feste Punkte-Kosten bremsten die
+  Ringe spät kaum (ein Prestige-Lauf dauert dann Sekunden). Jetzt gibt es Nebel ab 1,
+  Komet ab 2, Nova ab 3, Pulsar ab 5, Quasar ab 8 und Kern ab 12 Urknalls (Grundkosten
+  1e300 … 1e2500, Kostenfaktor 2 … 20). Referenz und Simulation stehen noch aus.
+- **Warten an der Grenze** (2026-12-08): Vor dem Grenzbruch wächst der UP-Gewinn, solange
+  der Durchlauf an der Grenze steht: × (1 + t / (`GRENZ_WARTEN` + t)), `GRENZ_WARTEN` = 4 h,
+  höchstens ×2. Damit sieht man, dass etwas passiert. Warten lohnt sich nur, wenn eine
+  Unendlichkeit länger als 4 h dauern würde (Faktor − 1 < t / 4 h); die erste dauert ~3 h 10,
+  danach viel weniger. Gezählt wird erst ab dem Bild nach dem Erreichen der Grenze, daher
+  ändert sich für Auto-Unendlichkeit und den Referenz-Bot nichts. Spielstand Version 12.
+- **Urknall-Herausforderungen jederzeit** (2026-12-08): Bis zur ersten Unendlichkeit nach
+  einem Urknall setzt der Start wie bisher Ringe und Prestige zurück, danach den ganzen
+  Urknall-Durchlauf (`_reset_urknall`, ohne Funken, Urknall-Zähler bleibt). So bleibt es
+  ein ganzer Durchlauf mit Erschwernis. Ist der Urknall schon möglich, warnt die Bestätigung.
+- **Geduld wächst mit** (2026-12-08): Der Teil „Zeit“ war √(1 + Minuten) und spät
+  bedeutungslos (0,01 von ~3800 Stellen, Prestige alle paar Sekunden). Jetzt
+  max(√(1 + m), Prestige-Mult^(0,05 · log2(1 + m))). Simulation ab einem Stand nach dem
+  6. Urknall, 2 h, Auto-Prestige ×1e9, Auto-∞ ×100, Auto-Urknall ×1: Funken 315 → 1171
+  statt → 1025 (+14 %). Referenz-Bot (Prestige bei ×20) fast unverändert: Urknall 1–5 bei
+  8:27 / 12:54 / 14:57 / 16:31 / 17:56 statt 8:28 / 12:56 / 15:06 / 16:39 / 17:57.
+- **Automatik-Schwellen** (Simulation, gleicher Stand, 2 h): Auto-Urknall ×100 löst nie
+  aus, der Durchlauf steht bei ~1e7000 (Funken +0). ×2: ein Urknall, dann Stillstand
+  (+112). ×1: alle ~10 min ~60 Funken (+710). „Bei bester Funken-Rate“ löst sofort mit
+  6 Funken aus (+84). Auto-∞ ×1 statt ×100: +237 statt +710; Prestige ×1e3: +487,
+  ×1e30: +230. Funken wachsen linear, nicht exponentiell.
+- **Sternenschmiede** (2026-12-08, Spielstand Version 13): Funken → Schmieden → Asche;
+  Asche für Veredeln (Ring-Mult^(1 + 0,1·Stufe)) und zweite Stufen von Upgrades. Asche/s
+  hängt am Rekord des laufenden Urknall-Durchlaufs, nicht am Allzeit-Rekord (der stünde
+  bei Stillstand fest und belohnte Warten). Simulation ab dem Stand nach dem 6. Urknall,
+  Auto-Urknall ×1, Funken insgesamt:
+
+  | Variante | 2 h | 4 h | 6 h | 9,5 h |
+  |---|---|---|---|---|
+  | ohne Schmiede | 1171 | 3538 | 7549 | ~15 600 |
+  | Rate 0,01, Veredeln 0,1 | 1209 | 4325 | 9143 | – |
+  | Rate 0,01, Veredeln 0,2 | 1179 | 4870 | 11 230 | – |
+  | **Rate 0,1, Veredeln 0,1** | 1427 | 5281 | 12 940 | 45 660 |
+  | Rate 0,1, Veredeln 0,2 | 1393 | 8367 | 29 630 | – |
+
+  Gewählt: Rate 0,1, Veredeln 0,1. Ohne Schmiede bleibt der Gewinn pro Urknall bei ~376
+  stehen, mit ihr wächst er weiter (1,5k → 1,8k in 30 min bei 9 h), ohne zu explodieren.
+  Der Referenz-Bot erreicht die Schmiede in 18 h nicht (24 Funken, Knoten kosten 126).
+- **CPU** (2026-12-08): Direkt nach einem Urknall (Prestige fast jede Sekunde) lag das Spiel
+  bei ~11 %. buy_all kaufte ~2400 Level einzeln pro Bild; jetzt nach 64 Einzelkäufen der Rest
+  bis zu einer Preisschwelle (über float-Logarithmen gesucht). Prestige-Gewinn, Energie,
+  Geduld und Sammler rechnen über float-Logarithmen. Jetzt ~3 %.
+- **Sterne vormerken** (2026-12-08, Spielstand Version 14): Ist die Auswahl festgelegt,
+  merkt [Enter] Konstellationen für den nächsten Durchlauf vor (`stars_next`); `_reset_urknall`
+  übernimmt sie (Anzeige-Reihenfolge, so viele wie Plätze). Grund: Das Zeitfenster bis zur
+  ersten Unendlichkeit ist spät nur Sekunden lang.
+- **Auto-Upgrade** (2026-12-08): UP-Upgrade nach dem Grenzbruch (5000 UP), bleibt beim
+  Urknall. Kauft wie der Referenz-Bot: Upgrades in Listen-Reihenfolge, dann wiederholbare
+  (günstigstes zuerst). Der Bot kaufte das ohnehin selbst, die Balance bleibt.
+- **Ringe flackern nicht** (2026-12-08): Spät löst Prestige alle 1–5 s aus und setzt die
+  Ringe zurück. Statt „Ewiger Kreise“ (Spielregel) nur die Anzeige: bis `RING_HALT` (10 s)
+  nach dem Zurücksetzen zeigt jede Zeile den weiteren Stand aus „vorher“ und „jetzt“
+  (Ascensions, dann Level), Ringe von vorher bleiben in der Liste.
+- **Referenz neu** (2026-12-08, nach Urknall-Ringen über Meilensteine, Geduld, Auto-Upgrade,
+  Schmiede): Prestige 0:04, Beförderung 0:12, Unendlichkeit 3:09, alle Herausforderungen
+  3:54, Grenzbruch 6:31, Urknall 8:23; Urknall 2/3/4/5 bis 13:00/15:00/16:30/18:00. Die
+  Urknall-Ringe über Meilensteine machen Durchlauf 2–4 langsamer als vorher (3 h 34 /
+  1 h 36 / 1 h 13). Ein erster Lauf nach der CPU-Optimierung war langsamer (∞ 3:25): float
+  im Prestige-Gewinn und der Schwellen-Kauf über Freischaltungen hinweg verschoben
+  Entscheidungen; beides behoben, bis zur ersten Unendlichkeit wieder identisch.
+- **Schmiede-Stufen mehrfach** (2026-12-08, Spielstand Version 15): Stufe n+1 kostet
+  Grundpreis · 10^n · 2^(n(n−1)/2) Asche. Simulation ab dem Stand nach dem 6. Urknall, 12 h:
+  Funken 96 500 statt 84 200 (einmalige Stufen), Gewinn pro Urknall flacht bei ~2600 ab,
+  kein Davonlaufen. Der Referenz-Bot erreicht die Schmiede in 18 h nicht (Kurve unverändert).
+- **[b] je Ansicht** (2026-12-08): Upgrades → `upgrade_auto()`, Schmiede →
+  `schmiede_auto(bauen=True)` (baut Schmieden auch vor allen Knoten), Beförderung → den
+  schwächsten Bonus befördern, der ein Level gewinnt (zweimal drücken, setzt zurück).
+- **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
+  startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
+  Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über
+  Pakete aus 2^k Runden für die ersten 100 Ascensions insgesamt (`Game.ascensions`,
+  nie zurückgesetzt; laut Bot 10 nach 8 min, 50 nach 18, 100 nach 28 min), Füllung
+  8 s → 2 s. Die Ascensions je Ring taugen nicht: Sie fallen bei jedem Prestige auf 0
+  und bleiben bis zum Grenzbruch ≤ 4. (2) Zwölf ASCII-Stufen aus `._:#*` je halbe
+  Zehnerpotenz bis 1e6 Runden/s (Muster, Komet, zwei Wellen). (3) Schattierungen
+  ab 1e6 (Bot: ~7 h 20, nach dem Grenzbruch). Pendel-Dauer 150–270 s.
+- **Anteile der Formel im Verlauf** (2026-12-08, Spielstand Version 9):
+  `Game.wirkung()` misst, wie viele Stellen jeder Teil zu den Punkten/s beiträgt
+  (Kopfzeile färbt danach, Verlauf zeichnet die Anteile mit `f`). Aufgezeichnet wird
+  der Mittelwert je Minute aus einer Stichprobe pro Sekunde: Momentaufnahmen sprangen
+  im Prestige-Zyklus zwischen 8 % und 100 %, gemittelt bleiben sie in ±5 %.
+- **Auto-Urknall misst am letzten Urknall** (2026-12-08, Spielstand Version 8):
+  Vorher „Funken-Gewinn ≥ Faktor × Funken insgesamt“. Die Summe wächst mit jedem
+  Urknall, der Gewinn aber nur mit der 4. Potenz der Stellen: Ein echter Stand mit
+  7 Funken insgesamt hätte etwa 1e3700 Punkte gebraucht, die Simulation kam in 3 h
+  nur auf 1e3300. Jetzt zählt der Gewinn des letzten Urknalls (`last_funken`,
+  außerhalb von Herausforderungen); in einer Urknall-Herausforderung reicht 1 Funke.
 
 ### Simulation (Referenz-Strategie, `tools/referenz.py`)
 
 | Durchlauf | Dauer | Funken insgesamt danach |
 |---|---|---|
 | bis 1. Urknall | 8 h 28 | 3 |
-| 2 | ~4 h 45 | 6 |
-| 3 | ~2 h 35 | 12 |
-| 4 | ~2 h 15 | – |
+| 2 | 3 h 34 | 6 |
+| 3 | 1 h 36 | 12 |
+| 4 | 1 h 13 | 18 |
+| 5–7 | je ~55 min | 24 / 30 / 36 |
 
-Der Bot löst den Urknall aus, sobald sich die Funken verdoppeln würden
-(Auto-Urknall-Schwelle ×1), kauft Knoten in Baum-Reihenfolge und belegt
+Der Bot löst den Urknall aus, sobald er mindestens so viele Funken bringt wie
+der letzte (Auto-Urknall-Schwelle ×1, seit Version 8; Durchläufe 2 und 3 sind
+damit gleich geblieben, der vierte endet 9 min früher), kauft Knoten in Baum-Reihenfolge und belegt
 Konstellationen in fester Reihenfolge (Lehrer, Läufer, Sammler, Schatz, …).
 Urknall-Herausforderungen versucht er nicht.
 
-## Stufe V: Verbund – Plan
+## Abzeichen – Entscheidungen
+
+- Drei Gruppen: Ebenen (einmalig, Farbe der Ebene), Stufen (ein Platz, Farbe
+  Bronze → Silber → Gold, damit die Leiste ruhig bleibt), Besondere (geheim).
+- Dauerhaft: gespeichert wird je Abzeichen die höchste Stufe; keine Ebene setzt
+  sie zurück. Alte Spielstände (bis Version 6) bekommen bei der ersten Prüfung
+  alles, was ihr Stand schon erfüllt.
+- Keine festen Zeitziele („Unendlichkeit unter 1 h“): Die hängen zu sehr an der
+  Balance. Für Tempo gibt es „Schattenläufer“ und „Blitz“.
+- Nur einspaltige Symbole (Test prüft `east_asian_width`), keine Emoji.
+- „Ausgeschlafen“ (8 h offline) lässt sich nicht aus dem Stand ableiten und wird
+  in `catch_up` vergeben.
+
+## Performance (2026-12-08)
+
+Gemessen an einer Kopie eines echten Stands (Urknall 11, 15 Ringe, volle Automatik):
+CPU im Terminal 4,5 % → ~2,9 %, ein Tick in der Schleife 2,3 → 0,75 ms, `draw()`
+2,3 → ~1,8 ms (Attrappen-Bildschirm). Der 12-h-Bot ist byte-identisch zu vorher
+(Referenz bleibt gültig), ein Test vergleicht `buy_all` mit Einzelkäufen.
+
+- `_bis_schwelle`: Bisektion endet, sobald `anzahl(lo) == anzahl(hi)` (Treppenfunktion);
+  Werte je Ring einmal statt in jeder Runde; `unlocked_rings()` einmal.
+- `_alles_bis_cap`: Reicht das Geld für alle offenen Ringe bis zur Obergrenze (spät
+  fast jedes Bild nach der Auto-Ascension) und kann kein Ring mehr frei werden,
+  wird alles auf einmal gekauft.
+- `draw()`: `modifiers()` einmal pro Bild, `put()` mit einem `getmaxyx`,
+  `fmt()` und `chronik.digits()` zwischengespeichert (`lru_cache`), Wellen-Balken
+  rechnet nur die Felder im Radius.
+- Offline-Nachrechnen meldet sich vorher („… wird nachgerechnet“); 24 h dauern
+  spät im Spiel ~4 s.
+
+Noch offen für < 1 %: `draw()` ist jetzt der größte Teil (Kopfzeile mit mehreren
+`Decimal`-Potenzen je ~100 µs: Punkte/s, UP-Vorschau, Beförderung möglich; dazu 15
+Ring-Zeilen).
+
+**Bildraten-Abhängigkeit (gefunden 2026-12-08):** `automate()` macht je Aufruf
+eine Ascension pro Ring, und spät sind die Ringe nach jedem Aufruf wieder voll.
+Damit hängt der Fortschritt an der Zahl der Ticks: 60 Spielminuten ab demselben
+Stand ergeben bei 4 Ticks/s (Spiel mit 4 Bildern/s) Rekord 1e32801, bei 1 Tick/s
+(Bot) 1e15516, bei 5-s-Schritten (offline) 1e7648. Schnellere Bildrate = schnelleres
+Spiel; der Schatten (Bot, 1 s) war dadurch spät zu langsam.
+
+Entscheidung (Weg A): Die Automatik läuft im festen Takt von 1 s Spielzeit
+(`AUTO_TAKT`). Danach bei 4 / 2 / 1 Ticks/s: Ascensions 46.743 / 46.688 / 45.986,
+Rekord 1e17079 / 1e16836 / 1e15516 (der Rest kommt von der feineren Rechnung der
+Runden). Der Bot und damit die Referenz bleiben byte-identisch. Spät spielt sich das
+Spiel live dadurch langsamer als vorher (etwa wie der Schatten). Offline (große
+Schritte) bleibt langsamer; Weg B (Ascensions an die Zeit koppeln) wäre eine
+Balance-Änderung mit neuer Referenz.
+
+## Diagramm „Wer zündet zuerst?“ (2026-12-08)
+
+Wunsch: sehen, welche zurücksetzende Automatik zuerst greift (z. B. „Funken kommen nie,
+weil Prestige und Unendlichkeit vorher zünden“). Umsetzung: `Game.auto_fuellstand()`
+gibt je eingeschalteter Automatik (Prestige, Beförderung, Unendlichkeit, Urknall) den
+Anteil der Stellen bis zur Schwelle (≥ 1 genau dann, wenn sie auslöst; mehrere
+Bedingungen: Minimum). `tick` misst im 1-s-Takt vor `automate()` und merkt, welche
+gezündet hat. Nur solange die Ansicht offen ist (Wunsch des Nutzers), nicht gespeichert.
+Anlass war ein Stand, bei dem Auto-Urknall auf ×100 stand und deshalb nie auslöste.
+
+## Funken aus dem Durchlauf-Rekord (2026-12-08)
+
+Vorher zählten die *aktuellen* Punkte: Jedes Prestige ließ den möglichen Funken-Gewinn
+fallen, Auto-Urknall (×1 gegen den letzten Gewinn) kam bei häufigem Auto-Prestige nie
+an. Jetzt zählt `urknall_basis()` = max(Punkte, `urknall_rekord`), auch für
+`can_urknall()` und die Füllstands-Kurve. Simulation (Referenz-Bot, 18 h): erster
+Urknall 30208 s statt 30209 s, Urknall 2–5 unverändert im Halbstunden-Raster, Endwert
+4136,87 statt 4136,85. Der Bot zündet sofort ab der Schwelle, für ihn ändert sich
+fast nichts; die Änderung hilft Spielern mit Auto-Prestige.
+
+## Stufe 6: Verbund – Plan
 
 > **Umgesetzt.** Was nach der Simulation anders ist als unten geplant, steht
-> im Abschnitt „Stufe V: Ergebnis“ weiter unten.
+> im Abschnitt „Stufe 6: Ergebnis“ weiter unten.
 
 Mehrere Rechner spielen jeweils ihr eigenes Spiel, melden ihren Fortschritt
 aber in ein gemeinsames Git-Repository. Wer Partner hat, bekommt Boni. Die
@@ -156,7 +338,7 @@ und `F*` = höchster Fortschritt eines aktiven Partners:
 
 ### Spielstand
 
-`SAVE_VERSION` 7:
+`SAVE_VERSION` 16 (geplant war 7; `main` war inzwischen bei 15):
 - `pool_id` (Standard `""`; wird beim ersten Start mit `--pool` vergeben)
 - `partners`: letzter Schnappschuss (Standard `[]`), damit `--status` und der
   Offline-Fortschritt ohne Netz denselben Bonus rechnen
@@ -232,7 +414,7 @@ Zielwerte (Vorschlag, vor dem Bau abzustimmen):
 - **Gemeinsame Herausforderungen** (z. B. „alle Partner schaffen Einsamkeit“)
   als spätere Erweiterung.
 
-## Stufe V: Ergebnis
+## Stufe 6: Ergebnis
 
 ### Abweichungen vom Plan (nach Simulation)
 
@@ -245,62 +427,85 @@ Zielwerte (Vorschlag, vor dem Bau abzustimmen):
   Unendlichkeit und Grenzbruch (1000 UP bei etwa 10 UP je Unendlichkeit).
   Deshalb wirkt der Sog auch auf die UP.
 - **Partner-Bonus 0,75 statt 0,5.** Mehr Tempo bringt spät im Spiel wenig;
-  selbst ×3 mit zwei Partnern bleibt bei −21 %. Die geplanten −25 % für zwei
-  Partner sind erst mit vier Partnern erreicht (−24 %).
+  selbst ×3 mit zwei Partnern blieb bei −21 %. Die geplanten −25 % für zwei
+  Partner sind auch mit vier Partnern nicht ganz erreicht (−24 %).
 - **Überholen.** Ein Neuling kann den Partner knapp überholen (Fortschritt
   kommt in Sprüngen, z. B. beim Urknall). Danach zieht der Sog den anderen
   nach. Die beiden wechseln sich an der Spitze ab, ohne sich aufzuschaukeln.
-- Die Simulation ist viel schneller als in CLAUDE.md geschätzt: 9 h Spielzeit
-  in etwa 30 s, 48 h mit zwei gekoppelten Bots in knapp 8 min.
+- **Roguelike-Lauf** (kam parallel in `main` dazu) nimmt nicht am Verbund teil:
+  Er meldet nichts und bekommt keine Boni.
+- `SAVE_VERSION` 16 statt 7, weil `main` inzwischen bei 15 war.
 
 ### Simulation (Referenz-Strategie, Partner alle 300 s abgeglichen)
 
-Neuling, Partner folgt der Referenzkurve um eine feste Zeit voraus
-(Sog-Stellen / UP-Faktor):
+Die Konstanten wurden auf dem Stand vor dem Zusammenführen mit `main`
+eingestellt (Tabelle „Einstellen“). Die übrigen Tabellen sind nach dem
+Zusammenführen neu gerechnet (Balance von `main`, u. a. Funken aus dem
+Durchlauf-Rekord).
 
-| Sog | Partner voraus | erste Unendlichkeit | Grenzbruch | erster Urknall |
-|---|---|---|---|---|
-| ohne Verbund | – | 3 h 10 | 6 h 32 | 8 h 28 |
-| ×10 nur Ertrag | 9 h | 0 h 51 | 3 h 48 | 5 h 30 |
-| ×100 nur Ertrag | 9 h | 0 h 27 | 3 h 09 | 5 h 08 |
-| ×10⁴ nur Ertrag | 9 h | 0 h 16 | 2 h 53 | 4 h 29 |
-| **×10, UP ×3** | 9 h | **0 h 51** | **1 h 59** | **3 h 42** |
-| ×10, UP ×6 | 9 h | 0 h 51 | 1 h 26 | 3 h 17 |
-| ×10, UP ×11 | 9 h | 0 h 51 | 1 h 10 | 3 h 00 |
-| **×10, UP ×3** | 3 h | 1 h 11 | 3 h 52 | 5 h 23 |
+Einstellen: Neuling, Partner folgt der Referenzkurve 9 h voraus (alter Stand):
+
+| Sog | erste Unendlichkeit | Grenzbruch | erster Urknall |
+|---|---|---|---|
+| ohne Verbund | 3 h 10 | 6 h 32 | 8 h 28 |
+| ×10 nur Ertrag | 0 h 51 | 3 h 48 | 5 h 30 |
+| ×100 nur Ertrag | 0 h 27 | 3 h 09 | 5 h 08 |
+| ×10⁴ nur Ertrag | 0 h 16 | 2 h 53 | 4 h 29 |
+| **×10, UP ×3** | **0 h 51** | **1 h 59** | **3 h 42** |
+| ×10, UP ×6 | 0 h 51 | 1 h 26 | 3 h 17 |
+| ×10, UP ×11 | 0 h 51 | 1 h 10 | 3 h 00 |
+
+Neuling mit den gewählten Werten (nach dem Zusammenführen):
+
+| Partner voraus | erste Unendlichkeit | Grenzbruch | erster Urknall |
+|---|---|---|---|
+| ohne Verbund | 3 h 10 | 6 h 32 | 8 h 23 |
+| 9 h (hat schon einen Urknall) | 0 h 47 | 1 h 54 | 3 h 28 |
+| 3 h | 1 h 11 | 3 h 52 | 5 h 24 |
 
 Gleichzeitiger Start, alle gleichauf (nur Partner-Bonus), erster Urknall:
 
 | Bonus je Partner | 1 Partner | 2 Partner | 4 Partner |
 |---|---|---|---|
-| 0,5 | – | 7 h 08 (−16 %) | – |
-| **0,75** | 6 h 56 (−18 %) | 6 h 47 (−20 %) | 6 h 28 (−24 %) |
-| 1,0 | – | 6 h 41 (−21 %) | – |
+| 0,5 (alter Stand) | – | 7 h 08 | – |
+| 1,0 (alter Stand) | – | 6 h 41 | – |
+| **0,75** | 7 h 21 (−12 %) | 6 h 46 (−19 %) | 6 h 22 (−24 %) |
 
-Dauerlauf 48 h, zwei echte Bots, der zweite startet 3 h später:
+Dauerlauf 48 h, zwei echte Bots, der zweite startet 3 h später
+(Fortschritt, in Klammern Urknalls):
 
 | Spielzeit | allein | Rechner A | Rechner B (ab 3 h) |
 |---|---|---|---|
-| 9 h | 3564 (1 Urknall) | 3543 (1) | 3604 (1) |
-| 24 h | 5087 (4) | 5142 (4) | 5176 (4) |
-| 48 h | 5210 (4) | 5294 (4) | 5467 (5) |
+| 9 h | 3564 (1) | 3570 (1) | 3580 (1) |
+| 24 h | 4339 (10) | 4309 (10) | 4315 (10) |
+| 48 h | 5143 (44) | 5108 (46) | 5213 (45) |
 
 Kein Wert wächst ohne Grenze. Rechner A erreicht den ersten Urknall nach
-7 h 49 (allein 8 h 28), Rechner B nach 5 h 30 eigener Spielzeit.
+8 h 14 (allein 8 h 23), Rechner B nach 5 h 11 eigener Spielzeit.
 
-CPU mit `--pool`: 0,6 % (ohne 0,45 %; gemessen, während nebenher Simulationen
-liefen). Der Abgleich läuft nur alle 5 Minuten.
+CPU mit `--pool`: 0,6 % (ohne 0,45 %, früher Spielstand; gemessen vor dem
+Zusammenführen, während nebenher Simulationen liefen). Der Abgleich läuft nur
+alle 5 Minuten.
 
 Die Referenzkurve bleibt unverändert: Sie beschreibt das Spiel ohne Verbund.
 
 ## Offene Ideen
+
+- **Prestige-Exponent schaukelt sich auf** (gefunden am 2026-12-08 an einem echten
+  Spielstand): Der Bot, der nach der ersten Beförderung nicht mehr befördert,
+  erreicht die erste Unendlichkeit nach 26 min statt nach 3 h 10 (Referenz).
+  Ab etwa 1e60 Punkten treiben sich Exponent und Punkte gegenseitig hoch;
+  Beförderungen setzen das zurück und sind damit eine Falle. Vorschlag: Exponent
+  dämpfen, Bot anpassen, beide Spielweisen simulieren, Referenz neu erzeugen.
+  Danach die Schwellen der Abzeichen „Karriere“ und „Schattenläufer“ prüfen.
 
 - Urknall-Herausforderungen per Simulation prüfen (vor allem „Einsamkeit“).
 - Der Fortschrittswert der Chronik ist innerhalb eines Urknall-Durchlaufs fast
   flach, weil Rekord und Funken erst am Ende wachsen. Eine Idee: Fortschritt des
   laufenden Durchlaufs (Stellen im Durchlauf / 3000) als Bruchteil eines
   Funkens mitzählen.
-- Eine fünfte Ebene, falls gewünscht; die Reiter-Leiste hat Kurznamen und
-  verträgt noch eine Ansicht (Verbund belegt jetzt einen Platz).
+- Eine weitere Stufe, falls gewünscht; die Reiter-Leiste hat Kurznamen (Verbund
+  belegt jetzt einen Platz).
 - Verbund: Meilensteine nach der Summe aller Urknalls im Pool, gemeinsame
   Herausforderungen.
+
