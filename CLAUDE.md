@@ -19,7 +19,7 @@ python3 -m kreislauf --status              # Offline-Fortschritt verrechnen, Sta
 python3 -m unittest discover -s tests      # alle Tests (~0,1 s)
 python3 -m unittest tests.test_game.PrestigeTests.test_prestige_resets_and_rewards  # ein Test
 python3 -m kreislauf --reset               # Spielstand löschen, neu beginnen
-python3 tools/referenz.py 18               # Referenzkurve neu erzeugen (~45 min!)
+python3 tools/referenz.py 18               # Referenzkurve neu erzeugen (~2 min)
 ```
 
 Standard-Spielstand: `$XDG_DATA_HOME/kreislauf-idle/save.json` (sonst
@@ -63,7 +63,9 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
   sind eindeutig). `star(key)` prüft aktive Konstellationen, `u_done(key)`
   geschaffte Urknall-Herausforderungen.
 - `tick(dt)` rechnet analytisch (Runden = int(Fortschritt + Speed·dt)), daher ist
-  das Ergebnis fast unabhängig von der Bildrate. Danach ruft `tick` `automate()`.
+  das Ergebnis fast unabhängig von der Bildrate. `automate()` läuft im festen Takt
+  `AUTO_TAKT` (1 s Spielzeit, wie der Bot), nicht pro Bild: Spät steigt jeder Aufruf
+  alle Ringe einmal auf, pro Bild hinge das Tempo sonst an der Bildrate.
 - `catch_up()` (Offline) läuft in höchstens 2000 Schritten über höchstens 24 h.
 - `buy_all()` nutzt einen Heap (wichtig für die CPU-Last bei voller Automatik).
 - `wirkung()` zerlegt log10(Punkte/s) in die Teile der Formel (Kopfzeile, Verlauf
@@ -76,11 +78,16 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
 
 ## Harte Regeln
 
-1. **Wenig CPU.** Ziel unter 1 % bei voller Automatik (zuletzt ~0,9 %;
-   direkt nach einem Urknall mit Prestige fast jede Sekunde ~3 %, vorher ~11 %). Die
-   Hauptschleife blockiert in `getch()` mit Timeout; nichts darf pro Bild teuer
-   werden (keine Schleifen über den ganzen Verlauf, keine Simulation im UI).
-   Nach größeren Änderungen messen (siehe unten).
+1. **Wenig CPU.** Ziel unter 1 % bei voller Automatik, das Ziel bleibt. Stand
+   2026-12-08 (Urknall 11, 15 Ringe, Prestige alle ~5 s, 120 Spalten, 4 Bilder/s):
+   ~2,9 % (vorher 4,5 %; davon jetzt ~70 % in `draw()`); eine leere curses-Schleife mit ähnlich viel Text kostet
+   allein ~0,6 %. Die Hauptschleife blockiert in `getch()` mit Timeout; nichts darf
+   pro Bild teuer werden (keine Schleifen über den ganzen Verlauf, keine Simulation
+   im UI). Rechnungen **einmal** machen und weitergeben statt mehrfach (z. B.
+   `mods` einmal pro Bild in `draw()`, Käufe in Paketen). Teuer sind vor allem
+   `Decimal`-Potenzen mit Kommazahl-Exponent (~100 µs, z. B. `prestige_gain`,
+   `promotion_xp_gain`, `break_bonus`); nicht über float abkürzen (verschob
+   Entscheidungen, Commit 5d63bda). Nach größeren Änderungen messen (siehe unten).
 2. **Zahlen springen nicht.** Jede Zahl auf dem Bildschirm kommt aus
    `fmt()`, `fmt_int()` oder `fmt_time()` und ist genau `NUM_WIDTH` (12) Zeichen
    breit: 3 Stellen, Komma, 3 Nachkommastellen, Exponentenfeld `e` + 4 Stellen,
@@ -110,7 +117,7 @@ Zeile ausgibt und Konstanten per Argument überschreibt (z. B.
 `setattr(kreislauf.urknall, "URKNALL_LOG", D(3000))`; abgeleitete Konstanten
 wie `URKNALL_MIN` und Importe in `game.py` mit ändern). Lange Läufe im
 Hintergrund starten und einen Zwischenstand per `pickle` speichern, um spätere
-Phasen ohne Vorlauf zu testen. 12 h Spielzeit dauern etwa 25–30 min Rechenzeit.
+Phasen ohne Vorlauf zu testen. 12 h Spielzeit dauern etwa 80 s Rechenzeit.
 
 Bisherige Zielwerte (Referenz-Bot):
 
@@ -155,7 +162,11 @@ bleiben. Für Spielstände in späten Phasen einen Stand laden, Felder setzen
 (`upgrades`, `score`, `urknalls`, …) und als JSON speichern.
 
 CPU messen: dasselbe Pseudo-Terminal, nach dem Start 20 s laufen lassen und
-`utime + stime` aus `/proc/<pid>/stat` vergleichen.
+`utime + stime` aus `/proc/<pid>/stat` vergleichen. Vorher `last_saved` im
+kopierten Stand auf jetzt setzen, sonst rechnet jeder Lauf eine andere
+Offline-Zeit nach. Im Terminal ist alles 2,5–3,5× langsamer als in einer engen
+Schleife (der Prozess schläft zwischen den Bildern); Vergleiche alt/neu daher im
+selben Aufbau.
 
 Breite: Alles muss in **120 Spalten** passen. Die Reiter-Leiste wechselt auf
 Kurznamen (`VIEW_SHORT`), wenn sie nicht passt; Fußzeile und Kopfzeile 3 sind

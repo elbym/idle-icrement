@@ -66,6 +66,33 @@ class RingTests(unittest.TestCase):
         self.assertGreater(n, 0)
         self.assertLess(g.score, min(r.cost for r in g.unlocked_rings()))
 
+    def test_buy_all_equals_cheapest_single_buys(self):
+        """Schwelle und „alles bis zur Obergrenze“ kaufen dieselben Level wie Einzelkäufe des günstigsten."""
+        def einzeln(g):
+            while True:
+                frei = [r for r in g.unlocked_rings() if g.can_buy(r.index)]
+                if not frei:
+                    return
+                g.buy(min(frei, key=lambda r: r.cost).index)
+
+        def stand(score, ringe):
+            g = Game(score=score)
+            for i, level in enumerate(ringe):
+                g.rings[i].level = level
+            return g
+
+        faelle = [
+            (D("1e60"), [5, 10, 10, 10, 10, 10, 10, 10, 10, 10]),   # alles bezahlbar, alle Ringe frei
+            (D("1e40"), [50, 10, 10, 3]),                            # Ring 4 kann noch frei werden
+            (D("1e25"), [5]),                                        # Ringe werden nacheinander frei
+        ]
+        for score, ringe in faelle:
+            a, b = stand(score, ringe), stand(score, ringe)
+            a.buy_all()
+            einzeln(b)
+            self.assertEqual([r.level for r in a.rings], [r.level for r in b.rings], score)
+            self.assertAlmostEqual(float(a.score / score), float(b.score / score), places=12)
+
 
 class UrknallRingTests(unittest.TestCase):
     def test_erst_nach_dem_urknall(self):
@@ -361,12 +388,14 @@ class InfinityTests(unittest.TestCase):
     def test_auto_buy_runs_in_tick(self):
         g = Game(score=D(1000))
         g.upgrades.add("auto_buy")
-        g.tick(0.01)
+        g.tick(0.5)
+        self.assertEqual(g.rings[0].level, 5)        # Automatik im 1-s-Takt, unabhängig von der Bildrate
+        g.tick(0.5)
         self.assertGreater(g.rings[0].level, 5)
         g2 = Game(score=D(1000))
         g2.upgrades.add("auto_buy")
         g2.auto["buy"] = False
-        g2.tick(0.01)
+        g2.tick(1.0)
         self.assertEqual(g2.rings[0].level, 5)
 
     def test_auto_prestige_respects_factor(self):
@@ -992,18 +1021,18 @@ class UrknallTest(unittest.TestCase):
 
     def test_auto_urknall(self):
         g = self.ready()
-        g.tick(0.1)
+        g.tick(1.0)
         self.assertEqual(g.urknalls, 0)              # ohne Uhrwerk nicht
         g = self.ready()
         g.nodes.add("uhrwerk")
-        g.tick(0.1)
+        g.tick(1.0)
         self.assertEqual(g.urknalls, 1)
 
     def test_auto_urknall_misst_am_letzten_gewinn(self):
         g = self.ready(funken_total=D(100))
         g.nodes.add("uhrwerk")
         self.assertEqual(g.urknall_need(), 1)        # nicht an den Funken insgesamt
-        g.tick(0.1)
+        g.tick(1.0)
         self.assertEqual(g.urknalls, 1)
         self.assertEqual(g.last_funken, 3)
         self.assertEqual(g.urknall_need(), 3)
@@ -1321,12 +1350,12 @@ class AutoUpgradeTests(unittest.TestCase):
     def test_kauft_upgrades_und_bleibt_beim_urknall(self):
         from kreislauf.urknall import URKNALL_MIN
         g = Game(upgrades={"auto_upgrade", "auto_buy"}, up=D(10))
-        g.tick(0.1)
+        g.tick(1.0)
         self.assertTrue({"exp1", "speed1", "chronik"} <= g.upgrades)
         self.assertLess(g.up, 10)
         g.auto["upgrade"] = False
         g.up = D(1000)
-        g.tick(0.1)
+        g.tick(1.0)
         self.assertEqual(g.up, 1000)                        # aus: kauft nichts
         g.upgrades.add("grenzbruch")
         g.score = URKNALL_MIN

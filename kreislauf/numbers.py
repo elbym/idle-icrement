@@ -5,6 +5,7 @@ Normale Gleitkommazahlen enden bei ~1.79e308. Wir nutzen deshalb
 Exponentenbereich.
 """
 
+import functools
 import math
 import re
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, getcontext
@@ -80,6 +81,13 @@ def fmt(x) -> str:
     """Zahl mit fester Breite (NUM_WIDTH Zeichen), Komma als Dezimaltrennzeichen."""
     if VERDECKT:
         return f"{'???':>{INT_DIGITS}}{'':<{NUM_WIDTH - INT_DIGITS}}"
+    return _fmt(x)
+
+
+@functools.lru_cache(maxsize=1024)
+def _fmt(x) -> str:
+    """fmt() ohne „Blindflug“; zwischengespeichert, weil viele Zahlen von Bild zu Bild gleich bleiben
+    (Runden/s, Zuwachs, Kosten). Das Ergebnis hängt nur vom Wert ab."""
     x = _dec(x)
     if x.is_nan() or x.is_infinite():
         return f"{'?':>{NUM_WIDTH}}"

@@ -128,6 +128,7 @@ UNLOCK_LEVEL = 10        # nächster Ring wird bei Level 10 des vorigen freigesc
 BASE_CAP = 100           # Level-Obergrenze vor der ersten Ascension
 CAP_PER_ASC = 10         # +10 Level-Obergrenze pro Ascension
 COST_RATIO_PER_ASC = D("0.1")
+MIN_COST_RATIO = D("1.01")
 BASE_MULT_GAIN = D("0.08")
 ASC_POWER = 10.0
 
@@ -159,6 +160,7 @@ GEDULD_POWER = 0.05     # Upgrade Geduld: Hochzahl je Verdopplung der Laufzeit (
 LOG_INF_LIMIT = log10(INF_LIMIT)
 MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
+AUTO_TAKT = 1.0   # s Spielzeit: so oft entscheidet die Automatik (wie der Referenz-Bot), unabhängig von der Bildrate
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
 
@@ -247,7 +249,7 @@ class Ring:
 
     @property
     def cost_ratio(self) -> D:
-        return max(D("1.01"), RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc + self.ratio_add)
+        return max(MIN_COST_RATIO, RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc + self.ratio_add)
 
     @property
     def cost(self) -> D:
@@ -406,6 +408,7 @@ class Game:
     # nicht gespeichert: neu vergebene Abzeichen für eine Meldung, Zeit bis zur nächsten Prüfung
     neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
     abzeichen_timer: float = field(default=0.0, repr=False, compare=False)
+    auto_timer: float = field(default=0.0, repr=False, compare=False)
     # nicht gespeichert: Summe der Anteile seit dem letzten Verlaufswert (eine Stichprobe pro Sekunde)
     wirkung_summe: dict = field(default_factory=dict, repr=False, compare=False)
     wirkung_n: int = field(default=0, repr=False, compare=False)
@@ -635,8 +638,8 @@ class Game:
         mods = mods or self.modifiers()
         return sum(self.ring_speed(r, mods) for r in self.rings)
 
-    def income_per_second(self) -> D:
-        mods = self.modifiers()
+    def income_per_second(self, mods: Modifiers | None = None) -> D:
+        mods = mods or self.modifiers()
         if self.score >= INF_LIMIT and not self.broken():
             return ZERO
         return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
@@ -665,7 +668,12 @@ class Game:
         return r.level > 0 or r.asc > 0 or prev.level >= UNLOCK_LEVEL or prev.asc > 0
 
     def unlocked_rings(self) -> list[Ring]:
-        return [r for r in self.rings if self.is_unlocked(r.index)]
+        """Wie is_unlocked für jeden Ring, aber max_rings() und die Karten nur einmal."""
+        rings = self.rings
+        alle = "alle_frei" in self.karten()
+        return [r for r in rings[: self.max_rings()]
+                if r.index == 0 or alle or r.level > 0 or r.asc > 0
+                or rings[r.index - 1].level >= UNLOCK_LEVEL or rings[r.index - 1].asc > 0]
 
     # --- Zeit ---------------------------------------------------------------
     def tick(self, dt: float) -> None:
@@ -708,7 +716,12 @@ class Game:
         if self.total_time >= self.history.next_time():
             self.zeichne_wirkung_auf()
             self.history.record(self.total_time, self.progress())
-        self.automate()
+        # Automatik im festen Takt: Spät steigt jeder Aufruf alle Ringe einmal auf. Pro Bild hinge
+        # das Tempo sonst an der Bildrate (4 Bilder/s ≈ 4× so viele Ascensions wie der Bot).
+        self.auto_timer += dt
+        if self.auto_timer >= AUTO_TAKT:
+            self.auto_timer = (self.auto_timer - AUTO_TAKT) % AUTO_TAKT
+            self.automate()
         self.abzeichen_timer += echt
         if self.abzeichen_timer >= 1.0:  # Abzeichen, Anteile und Karten höchstens einmal pro Sekunde
             self.abzeichen_timer = 0.0
@@ -898,7 +911,9 @@ class Game:
         Nutzt eine Prioritätswarteschlange: Nach einem Kauf wird nur der
         Preis des gekauften Rings neu berechnet (alter Preis × Kostenfaktor).
         """
-        n = 0
+        n = self._alles_bis_cap()
+        if n:
+            return n
         heap = [(r.cost, r.index) for r in self.unlocked_rings() if not r.at_cap]
         heapq.heapify(heap)
         queued = {i for _, i in heap}
@@ -930,22 +945,50 @@ class Game:
                 queued.add(j)
         return n
 
+    def _alles_bis_cap(self) -> int:
+        """Reicht das Geld, um jeden offenen Ring bis zur Obergrenze zu kaufen, kauft „immer das
+        günstigste“ genau das: Dann alles auf einmal, ohne Heap und Schwelle. Im Spätspiel ist das
+        fast jedes Bild so (nach Auto-Ascension). Nur wenn kein weiterer Ring frei werden kann, sonst
+        würde dessen billiges Level dazwischen gekauft."""
+        frei = self.unlocked_rings()
+        if len(frei) < self.max_rings():
+            return 0
+        kauf = []
+        for r in frei:
+            k = r.cap - r.level
+            if k > 0:
+                q = r.cost_ratio
+                kauf.append((r, k, r.cost * (q ** k - 1) / (q - 1)))
+        if not kauf or sum(c for *_, c in kauf) > self.score:
+            return 0
+        for r, k, c in kauf:
+            self.score -= c
+            r.level += k
+            r.bought += k
+        return sum(k for _, k, _ in kauf)
+
     def _bis_schwelle(self) -> int:
         """Kauft auf einmal alle Level unter einer Preisschwelle, also dasselbe wie „immer das
         günstigste“, nur ohne Tausende Einzelkäufe pro Bild. Die Schwelle wird über Logarithmen
         gesucht (mit etwas Abstand, weil float); den Rest erledigt der Heap in buy_all."""
-        offen = [r for r in self.unlocked_rings() if not r.at_cap]
+        frei = self.unlocked_rings()
+        offen = [r for r in frei if not r.at_cap]
         if not offen or self.score <= 0:
             return 0
         ls = flog10(self.score) - 1e-6
-        daten = [(r, flog10(r.cost), flog10(r.cost_ratio), r.cap - r.level) for r in offen]
+        # je Ring: (Ring, log Kosten, log Faktor, freie Level, log(Faktor - 1), Faktor), einmal berechnet
+        daten = []
+        for r in offen:
+            q = r.cost_ratio
+            lq = flog10(q)
+            daten.append((r, flog10(r.cost), lq, r.cap - r.level, math.log10(10 ** lq - 1), q))
 
         def anzahl(t: float) -> list[int]:
-            return [0 if t < lc else min(frei, int((t - lc) / lq) + 1) for _, lc, lq, frei in daten]
+            return [0 if t < lc else min(n, int((t - lc) / lq) + 1) for _, lc, lq, n, _, _ in daten]
 
         def log_summe(ks: list[int]) -> float:
-            terme = [lc + k * lq + math.log10(1 - 10 ** (-k * lq)) - math.log10(10 ** lq - 1)
-                     for (_, lc, lq, _), k in zip(daten, ks) if k]
+            terme = [lc + k * lq + math.log10(1 - 10 ** (-k * lq)) - lq1
+                     for (_, lc, lq, _, lq1, _), k in zip(daten, ks) if k]
             if not terme:
                 return -math.inf
             m = max(terme)
@@ -954,26 +997,28 @@ class Game:
         lo, hi = min(d[1] for d in daten), ls
         # Schaltet ein Ring auf Level UNLOCK_LEVEL den nächsten frei, endet die Schwelle bei diesem
         # Level: Danach konkurriert der neue Ring mit, das erledigt der Heap (wie „immer das günstigste“).
-        last = self.unlocked_rings()[-1]
-        if len(self.unlocked_rings()) < self.max_rings() and last.level < UNLOCK_LEVEL and not last.asc:
+        last = frei[-1]
+        if len(frei) < self.max_rings() and last.level < UNLOCK_LEVEL and not last.asc:
             hi = min(hi, flog10(last.cost) + (UNLOCK_LEVEL - 1 - last.level) * flog10(last.cost_ratio))
         if lo > hi or log_summe(anzahl(lo)) > ls:
             return 0
         for _ in range(25):   # Breite/2^25 reicht: Reste unter der Schwelle kauft der Heap
+            if anzahl(lo) == anzahl(hi):   # Treppenfunktion: dazwischen ändert sich nichts mehr
+                break
             mid = (lo + hi) / 2
             if log_summe(anzahl(mid)) <= ls:
                 lo = mid
             else:
                 hi = mid
-        kauf = [(r, k) for (r, *_), k in zip(daten, anzahl(lo)) if k]
-        kosten = [r.cost * (r.cost_ratio ** k - 1) / (r.cost_ratio - 1) for r, k in kauf]
+        kauf = [(r, k, q) for (r, *_, q), k in zip(daten, anzahl(lo)) if k]
+        kosten = [r.cost * (q ** k - 1) / (q - 1) for r, k, q in kauf]
         if sum(kosten) > self.score:   # float lag daneben: lieber einzeln kaufen
             return 0
-        for (r, k), c in zip(kauf, kosten):
+        for (r, k, _), c in zip(kauf, kosten):
             self.score -= c
             r.level += k
             r.bought += k
-        return sum(k for _, k in kauf)
+        return sum(k for _, k, _ in kauf)
 
     def can_ascend(self, i: int) -> bool:
         return self.rings[i].at_cap and "no_asc" not in self.karten()
@@ -1744,12 +1789,17 @@ def rogue_save_path(path: str) -> str:
     return os.path.splitext(path)[0] + "-roguelike.json"
 
 
-def oeffne(path: str) -> tuple[Game, str]:
-    """Spielstand laden und die Zeit seit dem Speichern nachrechnen: (Spiel, Meldung)."""
+def oeffne(path: str, hinweis=None) -> tuple[Game, str]:
+    """Spielstand laden und die Zeit seit dem Speichern nachrechnen: (Spiel, Meldung).
+
+    ``hinweis(text)`` wird vor dem Nachrechnen aufgerufen (nach langer Pause dauert es spät im
+    Spiel einige Sekunden)."""
     game = Game.load(path)
     away = time.time() - game.last_saved
     message = ""
     if away > 10:
+        if hinweis:
+            hinweis(f"{plain_time(away)} offline – Fortschritt wird nachgerechnet …")
         infs, up = game.infinities, game.up
         gained = game.catch_up(away)
         message = f"Willkommen zurück! {plain_time(away)} offline"

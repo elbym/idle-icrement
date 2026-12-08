@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         os.remove(args.save)
     if os.path.exists(args.save):
         try:
-            game, message = oeffne(args.save)
+            game, message = oeffne(args.save, lambda text: print(text, flush=True))
         except (OSError, ValueError, KeyError) as e:
             print(f"Spielstand konnte nicht geladen werden: {e}", file=sys.stderr)
             return 1

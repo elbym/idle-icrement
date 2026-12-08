@@ -143,6 +143,7 @@ class App:
         self._ring_letzt: tuple = ({}, 0.0)
         self._ring_halt: tuple = ({}, 0.0)
         self._ring_lauf = 0.0
+        self.mods = None  # Modifiers des laufenden Bilds (setzt draw)
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -695,7 +696,8 @@ class App:
     def put(self, y: int, x: int, text: str, attr: int = 0) -> int:
         """Schreibt abgeschnitten; gibt die neue x-Position zurück."""
         h, w = self.scr.getmaxyx()
-        w = self.width()
+        if self.clip:   # wie width(), ohne zweites getmaxyx (≈160 Aufrufe pro Bild)
+            w = min(w, self.clip)
         if y >= h or x >= w - 1 or y < 0:
             return x
         text = text[: w - 1 - x]
@@ -715,6 +717,7 @@ class App:
         scr = self.scr
         scr.erase()
         h, w = scr.getmaxyx()
+        self.mods = mods = g.modifiers()   # einmal pro Bild; draw ändert das Spiel nicht
         bold = curses.A_BOLD
         dim = curses.A_DIM
 
@@ -727,7 +730,7 @@ class App:
         if g.can_infinity() and not g.broken():
             rate = f"{'(Grenze erreicht)':<{NUM_WIDTH + 4}}"
         else:
-            rate = f"(+{fmt(g.income_per_second())}/s)"
+            rate = f"(+{fmt(g.income_per_second(mods))}/s)"
         score = f"Punkte: {fmt(g.score)}  {rate}"
         x_score = max(18, w - len(score) - 2)
         self.put(0, x_score, score, bold)
@@ -756,7 +759,7 @@ class App:
             x = self.put(1, x, f" {titles[v]} ", attr) + 1
 
         # Zeile 2: Prestige / Unendlichkeit
-        x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent())}   ")
+        x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent(mods))}   ")
         if g.can_urknall():
             x = self.put(2, x, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold)
             self.put(2, x + 3, f"[k] URKNALL → +{fmt(g.funken_gain())} Funken", self.color("warn") | bold | curses.A_REVERSE)
@@ -765,7 +768,7 @@ class App:
         elif g.score >= PRESTIGE_MIN:
             m, e = g.prestige_gain()
             attr = self.color("ok") | bold if g.can_prestige() else dim
-            x = self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + g.modifiers().exp_add)}", attr)
+            x = self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + mods.exp_add)}", attr)
             if g.can_infinity():
                 self.put(2, x + 3, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
         else:
@@ -1074,7 +1077,7 @@ class App:
         g = self.game
         w = self.width()
         dim = curses.A_DIM
-        mods = g.modifiers()
+        mods = self.mods
         bar_w = max(6, min(20, w - 101))
         nw = NUM_WIDTH
         # Spaltenüberschrift mit denselben Breiten wie die Zeilen

@@ -181,6 +181,43 @@ Urknall-Herausforderungen versucht er nicht.
 - „Ausgeschlafen“ (8 h offline) lässt sich nicht aus dem Stand ableiten und wird
   in `catch_up` vergeben.
 
+## Performance (2026-12-08)
+
+Gemessen an einer Kopie eines echten Stands (Urknall 11, 15 Ringe, volle Automatik):
+CPU im Terminal 4,5 % → ~2,9 %, ein Tick in der Schleife 2,3 → 0,75 ms, `draw()`
+2,3 → ~1,8 ms (Attrappen-Bildschirm). Der 12-h-Bot ist byte-identisch zu vorher
+(Referenz bleibt gültig), ein Test vergleicht `buy_all` mit Einzelkäufen.
+
+- `_bis_schwelle`: Bisektion endet, sobald `anzahl(lo) == anzahl(hi)` (Treppenfunktion);
+  Werte je Ring einmal statt in jeder Runde; `unlocked_rings()` einmal.
+- `_alles_bis_cap`: Reicht das Geld für alle offenen Ringe bis zur Obergrenze (spät
+  fast jedes Bild nach der Auto-Ascension) und kann kein Ring mehr frei werden,
+  wird alles auf einmal gekauft.
+- `draw()`: `modifiers()` einmal pro Bild, `put()` mit einem `getmaxyx`,
+  `fmt()` und `chronik.digits()` zwischengespeichert (`lru_cache`), Wellen-Balken
+  rechnet nur die Felder im Radius.
+- Offline-Nachrechnen meldet sich vorher („… wird nachgerechnet“); 24 h dauern
+  spät im Spiel ~4 s.
+
+Noch offen für < 1 %: `draw()` ist jetzt der größte Teil (Kopfzeile mit mehreren
+`Decimal`-Potenzen je ~100 µs: Punkte/s, UP-Vorschau, Beförderung möglich; dazu 15
+Ring-Zeilen).
+
+**Bildraten-Abhängigkeit (gefunden 2026-12-08):** `automate()` macht je Aufruf
+eine Ascension pro Ring, und spät sind die Ringe nach jedem Aufruf wieder voll.
+Damit hängt der Fortschritt an der Zahl der Ticks: 60 Spielminuten ab demselben
+Stand ergeben bei 4 Ticks/s (Spiel mit 4 Bildern/s) Rekord 1e32801, bei 1 Tick/s
+(Bot) 1e15516, bei 5-s-Schritten (offline) 1e7648. Schnellere Bildrate = schnelleres
+Spiel; der Schatten (Bot, 1 s) war dadurch spät zu langsam.
+
+Entscheidung (Weg A): Die Automatik läuft im festen Takt von 1 s Spielzeit
+(`AUTO_TAKT`). Danach bei 4 / 2 / 1 Ticks/s: Ascensions 46.743 / 46.688 / 45.986,
+Rekord 1e17079 / 1e16836 / 1e15516 (der Rest kommt von der feineren Rechnung der
+Runden). Der Bot und damit die Referenz bleiben byte-identisch. Spät spielt sich das
+Spiel live dadurch langsamer als vorher (etwa wie der Schatten). Offline (große
+Schritte) bleibt langsamer; Weg B (Ascensions an die Zeit koppeln) wäre eine
+Balance-Änderung mit neuer Referenz.
+
 ## Offene Ideen
 
 - **Prestige-Exponent schaukelt sich auf** (gefunden am 2026-12-08 an einem echten

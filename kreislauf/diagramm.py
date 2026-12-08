@@ -216,10 +216,11 @@ def balken(progress: float, speed: float, width: int, fps: float, t: float, ring
             return "[" + _frueh(speed, width, t, ring) + "]"
         grund, tiefe, radius, dauer = next(st[1:] for st in LAUF_STUFEN if speed >= st[0])
         x = pendel_x(width, dauer, t, ring)
-        zellen = []
-        for c in range(width):
+        # außerhalb des Radius ist die Senke 0: nur die Felder um die Welle rechnen
+        zellen = [SCHATTEN[min(3, max(0, grund))]] * width
+        for c in range(max(0, math.ceil(x - radius)), min(width, math.floor(x + radius) + 1)):
             senke = tiefe * max(0.0, 1 - abs(c - x) / radius)
-            zellen.append(SCHATTEN[min(3, max(0, grund - math.floor(senke + 0.5)))])
+            zellen[c] = SCHATTEN[min(3, max(0, grund - math.floor(senke + 0.5)))]
         return "[" + "".join(zellen) + "]"
     voll, rest = divmod(int(min(max(progress, 0.0), 1.0) * width * 8), 8)
     if voll >= width:

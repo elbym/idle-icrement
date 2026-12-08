@@ -321,7 +321,8 @@ In den einzelnen Ansichten:
   In der Simulation (Referenz-Strategie) dauert der Weg zum ersten Urknall etwa
   8,5 Stunden, jeder weitere Durchlauf geht deutlich schneller.
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
-  auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
+  auch offline mit. Sie entscheidet einmal pro Sekunde Spielzeit, unabhängig von der
+  Bildrate (`--fps`), also im selben Takt wie die Referenz-Strategie. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
   Unendlichkeit nicht verloren geht.
   Auto-Urknall löst aus, wenn der Urknall mindestens Faktor × so viele Funken bringt wie
