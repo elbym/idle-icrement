@@ -53,7 +53,7 @@ VIEWS = [
     ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
-    ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
+    ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
@@ -82,13 +82,6 @@ AUTOMATIONS = [
     ("infinity", "Auto-Unendlichkeit", "auto_infinity"),
     ("urknall", "Auto-Urknall", "uhrwerk"),
 ]
-
-
-def requirement_name(key: str) -> str:
-    """Name eines Upgrades oder Funken-Knotens."""
-    if key in UPGRADE_BY_KEY:
-        return f"Upgrade „{UPGRADE_BY_KEY[key].name}“"
-    return f"Funken-Knoten „{NODE_BY_KEY[key].name}“"
 
 
 class App:
@@ -373,16 +366,40 @@ class App:
             return
         if not self._enter(key):
             return
-        u = UPGRADES[i]
-        if u.key in g.upgrades:
-            self.flash(f"{u.name} ist schon gekauft")
-        elif not all(r in g.upgrades for r in u.requires):
-            names = ", ".join(UPGRADE_BY_KEY[r].name for r in u.requires)
-            self.flash(f"{u.name} braucht zuerst: {names}")
-        elif not g.buy_upgrade(u.key):
-            self.flash(f"Nicht genug UP ({plain(u.cost)} benötigt)")
+        self._kaufen(UPGRADES[i].key)
+
+    def _kaufen(self, key: str) -> bool:
+        """Kauft ein Upgrade oder einen Funken-Knoten; sonst sagt eine Meldung, warum nicht."""
+        g = self.game
+        ist_upgrade = key in UPGRADE_BY_KEY
+        katalog = UPGRADE_BY_KEY if ist_upgrade else NODE_BY_KEY
+        item = katalog[key]
+        besitz = g.upgrades if ist_upgrade else g.nodes
+        fehlt = [katalog[r].name for r in item.requires if r not in besitz]
+        if key in besitz:
+            self.flash(f"{item.name} ist schon gekauft")
+        elif fehlt:
+            self.flash(f"{item.name} braucht zuerst: {', '.join(fehlt)}")
+        elif not (g.buy_upgrade(key) if ist_upgrade else g.buy_node(key)):
+            name, hat = ("UP", g.up) if ist_upgrade else ("Funken", g.funken)
+            self.flash(f"Nicht genug {name}: {item.name} kostet {plain(item.cost)}, du hast {plain(hat)}")
         else:
-            self.flash(f"{u.name} gekauft!")
+            self.flash(f"{item.name} gekauft!")
+            return True
+        return False
+
+    def kauf_hinweis(self, key: str) -> str:
+        """Kurzer Text, was zum Kauf eines Upgrades oder Funken-Knotens fehlt."""
+        g = self.game
+        ist_upgrade = key in UPGRADE_BY_KEY
+        katalog = UPGRADE_BY_KEY if ist_upgrade else NODE_BY_KEY
+        item = katalog[key]
+        besitz = g.upgrades if ist_upgrade else g.nodes
+        fehlt = [katalog[r].name for r in item.requires if r not in besitz]
+        preis = f"{plain(item.cost)} {'UP' if ist_upgrade else 'Funken'}"
+        if fehlt:
+            return f"nicht gekauft – braucht zuerst {', '.join(fehlt)} (dann {preis})"
+        return f"nicht gekauft – [Enter] kaufen für {preis}"
 
     def _key_rebuy(self, key: int, rb) -> None:
         g = self.game
@@ -443,8 +460,12 @@ class App:
             return
         name, title, upgrade = AUTOMATIONS[self.sel["automatik"]]
         if not g.has(upgrade):
-            if self._enter(key) or key in (ord("+"), ord("-")):
-                self.flash(f"{title} braucht {requirement_name(upgrade)}")
+            # hier direkt kaufen, statt nur auf die Ansicht Upgrades bzw. Urknall zu verweisen
+            if self._enter(key):
+                if self._kaufen(upgrade):
+                    self.flash(f"{title} gekauft und eingeschaltet" if g.auto.get(name) else f"{title} gekauft – [Enter] schaltet ein")
+            elif key in (ord("+"), ord("-")):
+                self.flash(f"{title} erst kaufen ([Enter])")
             return
         if self._enter(key):
             g.auto[name] = not g.auto.get(name)
@@ -482,15 +503,7 @@ class App:
         if not self._enter(key):
             return
         if i < len(NODES):
-            n = NODES[i]
-            if n.key in g.nodes:
-                self.flash(f"{n.name} ist schon gekauft")
-            elif not all(r in g.nodes for r in n.requires):
-                self.flash(f"{n.name} braucht zuerst: " + ", ".join(NODE_BY_KEY[r].name for r in n.requires))
-            elif not g.buy_node(n.key):
-                self.flash(f"Nicht genug Funken ({plain(n.cost)} benötigt)")
-            else:
-                self.flash(f"{n.name} gekauft!")
+            self._kaufen(NODES[i].key)
             return
         c = U_CHALLENGES[i - len(NODES)]
         if g.u_challenge:
@@ -1017,7 +1030,7 @@ class App:
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{i + 1} {title:<20}", curses.A_BOLD if sel else 0)
             if not g.has(upgrade):
-                self.put(y, x, f"gesperrt – {requirement_name(upgrade)}", dim)
+                self.put(y, x, self.kauf_hinweis(upgrade), dim)
                 y += 1
                 continue
             on = bool(g.auto.get(name))

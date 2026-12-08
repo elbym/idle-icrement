@@ -74,7 +74,7 @@ In den einzelnen Ansichten:
 | Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) |
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
 | Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
-| Automatik | `1`–`6` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
+| Automatik | `1`–`6` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
 ## Spielprinzip
 
