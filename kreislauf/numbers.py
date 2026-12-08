@@ -5,6 +5,7 @@ Normale Gleitkommazahlen enden bei ~1.79e308. Wir nutzen deshalb
 Exponentenbereich.
 """
 
+import math
 import re
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, getcontext
 
@@ -24,6 +25,18 @@ def floor(x: Decimal) -> Decimal:
 
 def log10(x: Decimal) -> Decimal:
     return x.log10()
+
+
+def fpow10(x: float) -> Decimal:
+    """10^x als Decimal, schnell über float (Genauigkeit wie float, Größe beliebig)."""
+    e = math.floor(x)
+    return Decimal(repr(10 ** (x - e))).scaleb(e)
+
+
+def flog10(x: Decimal) -> float:
+    """log10 als float, schnell (über den Exponenten); x > 0."""
+    e = x.adjusted()
+    return e + math.log10(float(x.scaleb(-e)))
 
 
 # --- Formatierung mit fester Breite -------------------------------------------

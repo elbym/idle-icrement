@@ -754,7 +754,7 @@ class App:
             self.put(3, x + 2, "⚑ " + " + ".join(flags), self.color("warn") | bold)
         elif self.view != "sterne" and g.sterne_frei():
             self.put(3, x + 2, "☆ Sterne frei", self.color("ok") | bold)
-        elif self.view != "befoerderung" and any(g.can_promote(k) for k, _, _ in PROMOTIONS):
+        elif self.view != "befoerderung" and g.can_promote_any():
             self.put(3, x + 2, "★ Beförderung" if g.urknall_unlocked() else "★ Beförderung möglich", self.color("ok") | bold)
         self.put(4, 0, "─" * (w - 1), dim)
 

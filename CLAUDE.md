@@ -76,7 +76,8 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
 
 ## Harte Regeln
 
-1. **Wenig CPU.** Ziel unter 1 % bei voller Automatik (zuletzt ~0,9 %). Die
+1. **Wenig CPU.** Ziel unter 1 % bei voller Automatik (zuletzt ~0,9 %;
+   direkt nach einem Urknall mit Prestige fast jede Sekunde ~3 %, vorher ~11 %). Die
    Hauptschleife blockiert in `getch()` mit Timeout; nichts darf pro Bild teuer
    werden (keine Schleifen über den ganzen Verlauf, keine Simulation im UI).
    Nach größeren Änderungen messen (siehe unten).

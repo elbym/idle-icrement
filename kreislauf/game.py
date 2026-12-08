@@ -28,6 +28,7 @@ Alle Boni, die Ringe beeinflussen, werden in ``Game.modifiers()`` gesammelt.
 
 from __future__ import annotations
 
+import bisect
 import heapq
 import json
 import math
@@ -71,7 +72,7 @@ from .infinity import (
     REBUYS,
     UPGRADE_BY_KEY,
 )
-from .numbers import D, ONE, ZERO, floor, log10, plain, plain_time
+from .numbers import D, ONE, ZERO, floor, flog10, fpow10, log10, plain, plain_time
 from .urknall import (
     BASE_SLOTS,
     GEDAECHTNIS_LEVELS,
@@ -114,6 +115,7 @@ RING_DEFS = [
     ("Quasar", D("1e1800"), D(12), 0.0167, "quasar", D(300), 8),
     ("Kern", D("1e2500"), D(20), 0.0156, "kern", D(1000), 12),
 ]
+RING_AB = [d[6] for d in RING_DEFS]   # aufsteigend, für bisect
 BASE_RINGS = 10          # so viele Ringe gibt es vor dem ersten Urknall
 
 START_LEVEL = 5          # Rot startet mit 5 Leveln, Ascension setzt auf 5 zurück
@@ -150,6 +152,7 @@ PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
 UP_BASE = D(1)
 GEDULD_POWER = 0.05     # Upgrade Geduld: Hochzahl je Verdopplung der Laufzeit (in Minuten + 1)
 LOG_INF_LIMIT = log10(INF_LIMIT)
+LOG_INF_LIMIT_F = float(LOG_INF_LIMIT)
 MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
 OFFLINE_MAX_SECONDS = 24 * 3600
@@ -466,7 +469,8 @@ class Game:
         return power
 
     def energy_effect(self) -> D:
-        return (ONE + self.energy) ** self.energy_power()
+        # ponytail: über float-Logarithmen, eine Decimal-Potenz kostete pro Aufruf ~0,2 ms
+        return fpow10(float(self.energy_power()) * flog10(ONE + self.energy))
 
     def gen_factor(self) -> D:
         f = D(2) ** self.rebuy["gen_plus"] * self.karten().gens
@@ -547,7 +551,7 @@ class Game:
         if self.has("glut"):
             gain *= 3
         if self.star("sammler"):
-            gain *= (1 + self.funken_total) ** D("0.5")
+            gain *= fpow10(0.5 * flog10(1 + self.funken_total))
         if self.has("urfeuer"):
             gain *= 1 + self.funken_total
         gain *= w.gain
@@ -567,7 +571,7 @@ class Game:
         """Teil „Zeit“ (Upgrade Geduld): max(√(1 + m), Prestige-Mult^(GEDULD_POWER · log2(1 + m))),
         m = Minuten des Prestige-Laufs. Früh zählt die Wurzel, später wächst er mit dem Prestige-Mult."""
         m = 1 + self.run_time / 60
-        return max(D(repr(m ** 0.5)), self.p_mult ** D(repr(GEDULD_POWER * math.log2(m))))
+        return max(D(repr(m ** 0.5)), fpow10(GEDULD_POWER * math.log2(m) * flog10(self.p_mult)))
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
@@ -616,7 +620,7 @@ class Game:
 
     def ringe_verfuegbar(self) -> int:
         """Ringe, die es bei dieser Anzahl Urknalls gibt (ohne Sperren durch Herausforderungen)."""
-        return sum(1 for d in RING_DEFS if d[6] <= self.urknalls)
+        return bisect.bisect_right(RING_AB, self.urknalls)
 
     def max_rings(self) -> int:
         n = self.ringe_verfuegbar()
@@ -861,11 +865,21 @@ class Game:
         Nutzt eine Prioritätswarteschlange: Nach einem Kauf wird nur der
         Preis des gekauften Rings neu berechnet (alter Preis × Kostenfaktor).
         """
+        n = 0
         heap = [(r.cost, r.index) for r in self.unlocked_rings() if not r.at_cap]
         heapq.heapify(heap)
         queued = {i for _, i in heap}
-        n = 0
+        ratio = {r.index: r.cost_ratio for r in self.rings}
+        schwelle = True
         while heap and self.score >= heap[0][0]:
+            if n >= 64 and schwelle:   # viele Käufe: der Rest auf einmal bis zur Preisschwelle, dann einzeln
+                schwelle = False
+                n += self._bis_schwelle()
+                heap = [(r.cost, r.index) for r in self.unlocked_rings() if not r.at_cap]
+                heapq.heapify(heap)
+                queued = {i for _, i in heap}
+                if not heap or self.score < heap[0][0]:
+                    break
             cost, i = heapq.heappop(heap)
             r = self.rings[i]
             self.score -= cost
@@ -873,7 +887,7 @@ class Game:
             r.bought += 1
             n += 1
             if not r.at_cap:
-                heapq.heappush(heap, (cost * r.cost_ratio, i))
+                heapq.heappush(heap, (cost * ratio[i], i))
             else:
                 queued.discard(i)
             # Der Kauf kann den nächsten Ring freischalten
@@ -882,6 +896,46 @@ class Game:
                 heapq.heappush(heap, (self.rings[j].cost, j))
                 queued.add(j)
         return n
+
+    def _bis_schwelle(self) -> int:
+        """Kauft auf einmal alle Level unter einer Preisschwelle, also dasselbe wie „immer das
+        günstigste“, nur ohne Tausende Einzelkäufe pro Bild. Die Schwelle wird über Logarithmen
+        gesucht (mit etwas Abstand, weil float); den Rest erledigt der Heap in buy_all."""
+        offen = [r for r in self.unlocked_rings() if not r.at_cap]
+        if not offen or self.score <= 0:
+            return 0
+        ls = flog10(self.score) - 1e-6
+        daten = [(r, flog10(r.cost), flog10(r.cost_ratio), r.cap - r.level) for r in offen]
+
+        def anzahl(t: float) -> list[int]:
+            return [0 if t < lc else min(frei, int((t - lc) / lq) + 1) for _, lc, lq, frei in daten]
+
+        def log_summe(ks: list[int]) -> float:
+            terme = [lc + k * lq + math.log10(1 - 10 ** (-k * lq)) - math.log10(10 ** lq - 1)
+                     for (_, lc, lq, _), k in zip(daten, ks) if k]
+            if not terme:
+                return -math.inf
+            m = max(terme)
+            return m + math.log10(sum(10 ** (x - m) for x in terme))
+
+        lo, hi = min(d[1] for d in daten), ls
+        if lo > hi or log_summe(anzahl(lo)) > ls:
+            return 0
+        for _ in range(25):   # Breite/2^25 reicht: Reste unter der Schwelle kauft der Heap
+            mid = (lo + hi) / 2
+            if log_summe(anzahl(mid)) <= ls:
+                lo = mid
+            else:
+                hi = mid
+        kauf = [(r, k) for (r, *_), k in zip(daten, anzahl(lo)) if k]
+        kosten = [r.cost * (r.cost_ratio ** k - 1) / (r.cost_ratio - 1) for r, k in kauf]
+        if sum(kosten) > self.score:   # float lag daneben: lieber einzeln kaufen
+            return 0
+        for (r, k), c in zip(kauf, kosten):
+            self.score -= c
+            r.level += k
+            r.bought += k
+        return sum(k for _, k in kauf)
 
     def can_ascend(self, i: int) -> bool:
         return self.rings[i].at_cap and "no_asc" not in self.karten()
@@ -905,16 +959,19 @@ class Game:
         """(Mult, Exponent) die ein Prestige jetzt bringen würde."""
         if self.score < PRESTIGE_MIN:
             return ONE, ONE
-        lg = log10(self.score)
-        if lg > LOG_INF_LIMIT:
+        # ponytail: in float-Logarithmen; Decimal-Potenzen kosteten hier ~0,15 ms pro Aufruf
+        lg = flog10(self.score)
+        if lg > LOG_INF_LIMIT_F:
             # Über der Grenze zählen nur √(zusätzliche Stellen), sonst schaukelt
             # sich Prestige → Punkte → Prestige ins Unendliche auf.
-            power = D("0.6") if self.star("ausdauer") else D("0.5")
+            power = 0.6 if self.star("ausdauer") else 0.5
             if "ungebremst" in self.karten():
-                power = ONE
-            lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT) ** power
+                power = 1.0
+            lg = LOG_INF_LIMIT_F + (lg - LOG_INF_LIMIT_F) ** power
         lg -= 9
-        return PRESTIGE_BASE ** lg * self.karten().p_gain, ONE + lg / PRESTIGE_EXP_DIV
+        k = math.floor(lg)   # ganzzahliger Teil exakt in Decimal, nur der Rest über float
+        mult = D(repr(float(PRESTIGE_BASE) ** (lg - k))) * PRESTIGE_BASE ** k
+        return mult * self.karten().p_gain, ONE + D(repr(lg)) / PRESTIGE_EXP_DIV
 
     def can_prestige(self) -> bool:
         if self.score < PRESTIGE_MIN:
@@ -974,6 +1031,10 @@ class Game:
         """(Level jetzt, Level nach Beförderung) für einen Bonus."""
         xp = self.promo_xp[key]
         return promotion_level(xp), promotion_level(xp + self.promotion_xp_gain())
+
+    def can_promote_any(self) -> bool:
+        gain = self.promotion_xp_gain()
+        return gain > 0 and any(promotion_level(x + gain) > promotion_level(x) for x in self.promo_xp.values())
 
     def can_promote(self, key: str) -> bool:
         now, after = self.promotion_preview(key)
