@@ -12,6 +12,7 @@ Stand der Stufen:
 | 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
 | 5 | Abzeichen: 20 Stück über dem unteren Trennstrich, Liste in der Hilfe | ✅ |
 | 6 | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | ✅ |
+| 7 | Ring-Kurven: jeder Grund-Ring dreht nach einer eigenen S-Kurve über Level / Obergrenze | geplant |
 
 Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
 in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
@@ -488,6 +489,100 @@ Zusammenführen, während nebenher Simulationen liefen). Der Abgleich läuft nur
 alle 5 Minuten.
 
 Die Referenzkurve bleibt unverändert: Sie beschreibt das Spiel ohne Verbund.
+
+## Stufe 7: Ring-Kurven – Plan
+
+Heute dreht jeder Ring proportional zu seinem Level (Runden/s = Grundtempo ·
+Level · 1,5^Meilensteine · Boni). Künftig bekommt jeder der zehn Ringe eine
+eigene **S-Kurve** über x = Level / Obergrenze: Rot steigt früh steil an und
+flacht dann ab, Weiß bleibt lange flach und steigt am Ende stark, die Ringe
+dazwischen haben ihre Hochphase nacheinander („Staffellauf“). Die Kurve formt
+**nur die Runden/s**, nicht den Mult-Zuwachs.
+
+### Formel
+
+Logistische Funktion σ(z) = 1 / (1 + e^(−z)), Ring i = 1 … 10:
+
+- Wendepunkt x₀ = (i − 0,5) / 10 (Rot 0,05, Gelb 0,25, Weiß 0,95)
+- auf 0 bis 1 gestreckt: f(x) = (σ(k·(x − x₀)) − σ(−k·x₀)) / (σ(k·(1 − x₀)) − σ(−k·x₀))
+- **gleiche Fläche wie heute:** g(x) = ½ · f(x) / Mittelwert von f über 0 … 1
+- Runden/s = Grundtempo · Obergrenze · (w · g(x) + (1 − w) · x) · 1,5^Meilensteine · Boni
+
+`k` (Steilheit, Start 10) und `w` (Formstärke, Start 1) werden per Simulation
+eingestellt. Mit w = 0 ist alles wie heute.
+
+**Warum gleiche Fläche statt „am Ende gleich“:** Mit f(1) = 1 wären alle Ringe
+außer Rot fast überall langsamer als heute (Weiß im Mittel bei 16 % statt 50 %
+seiner Endgeschwindigkeit), das ganze Spiel würde deutlich langsamer. Mit
+gleicher Fläche ist jeder Ring über einen ganzen Level-Bereich im Mittel so
+schnell wie heute; nur die Verteilung ändert sich. Rot ist am Ende etwa 0,6-mal
+so schnell wie heute, Weiß etwa 3,2-mal: genau „flacht ab“ bzw. „steigt am Ende
+stark“.
+
+Faktor gegenüber heute (Spalte x = heute) mit k = 10, w = 1:
+
+| Ring | x = 0,05 | 0,25 | 0,5 | 0,75 | 1,0 | Mittel von f |
+|---|---|---|---|---|---|---|
+| heute (linear) | 0,05 | 0,25 | 0,50 | 0,75 | 1,00 | 0,50 |
+| 1 Rot | 0,12 | 0,48 | 0,58 | 0,59 | 0,59 | 0,84 |
+| 2 Orange | 0,07 | 0,42 | 0,61 | 0,63 | 0,63 | 0,79 |
+| 3 Gelb | 0,03 | 0,32 | 0,64 | 0,69 | 0,69 | 0,72 |
+| 4 Grün | 0,01 | 0,19 | 0,64 | 0,77 | 0,78 | 0,64 |
+| 5 Türkis | 0,01 | 0,10 | 0,57 | 0,87 | 0,91 | 0,55 |
+| 6 Cyan | 0,00 | 0,05 | 0,42 | 0,98 | 1,10 | 0,45 |
+| 7 Blau | 0,00 | 0,02 | 0,26 | 1,04 | 1,38 | 0,36 |
+| 8 Violett | 0,00 | 0,01 | 0,15 | 0,97 | 1,79 | 0,28 |
+| 9 Pink | 0,00 | 0,01 | 0,09 | 0,79 | 2,40 | 0,21 |
+| 10 Weiß | 0,00 | 0,00 | 0,06 | 0,61 | 3,19 | 0,16 |
+
+### Was zu beachten ist
+
+- **Nach einer Ascension** fällt ein Ring auf Level 5, also x ≈ 0,05. Hohe Ringe
+  stehen dann fast still, bis sie wieder Level haben. Das ist gewollt (sie
+  „starten langsam“), kann aber die Ascension-Automatik ungünstig machen. Wenn die
+  Simulation das zeigt, hilft w < 1 (ein Rest linearer Anteil als Boden).
+- **Obergrenze** ist je Ring verschieden (100 + 10 je Ascension, in der
+  Herausforderung „kurz“ 50 + 5, Karten ändern sie). x bezieht sich immer auf die
+  aktuelle Obergrenze des Rings, daher passt die Kurve überall.
+- **Urknall-Ringe** (Nebel bis Kern) bleiben linear. Die Kurven sind für die zehn
+  Grund-Ringe gedacht; eine Fortsetzung wäre ein eigener Schritt.
+- **Meilensteine** zählen gekaufte Level wie bisher; die Kurve ändert nur das Tempo.
+- **CPU:** g(x) ist eine float-Rechnung mit zwei `exp`; Mittelwert und
+  Normierung je Ring werden einmal beim Import berechnet. `ring_speed` wird pro
+  Tick je Ring aufgerufen, das kostet nichts Messbares.
+- **Spielstand:** kein neues Feld, keine neue `SAVE_VERSION`.
+
+### Oberfläche
+
+- Ringe-Ansicht: Runden/s zeigt wie bisher den echten Wert (aus `fmt()`).
+  Zusätzlich, falls in 120 Spalten Platz ist, eine kleine Form-Anzeige je Ring
+  (8 Zeichen aus `▁▂▃▄▅▆▇█`) mit Markierung der aktuellen Stelle x. Sonst nur in
+  der Hilfe.
+- Hilfe (`hilfe.py`) und README („Ringe, Meilensteine, Ascension“): Formel und
+  Tabelle.
+
+### Simulation
+
+Mit dem Referenz-Bot, Läufe bis zum dritten Urknall (je etwa 1–2 min):
+
+1. k ∈ {6, 10, 16} × w ∈ {0,5, 0,75, 1} gegen die Zielwerte (erstes Prestige
+   ~5 min, erste Unendlichkeit ~3 h 10, erster Urknall ~8 h 23).
+2. Anteil jedes Rings an den Runden pro Lauf, um zu sehen, ob jeder Ring
+   wirklich „seinen Moment“ hat.
+3. Prüfen, ob die Ascension-Automatik und der Bot nach Ascensions hängen.
+
+Ziel: Meilensteine höchstens ±15 % gegenüber heute; liegt die Kurve weit
+daneben, wird über k und w nachgeregelt, nicht über andere Konstanten.
+
+### Bauschritte
+
+1. `RING_FORM` (k, w) und Kurvenfunktion in `game.py`, `ring_speed` anpassen
+2. Tests: g(0) = 0, Mittelwert = ½, Rot konkav, Weiß konvex, w = 0 ergibt heute
+3. Simulation, k und w einstellen
+4. Oberfläche (Form-Anzeige), Hilfe, README
+5. Referenzkurve neu erzeugen (`python3 tools/referenz.py 18`), Zielwerte in
+   CLAUDE.md, README und hier nachtragen
+6. Messung: CPU, 120 Spalten
 
 ## Offene Ideen
 
