@@ -124,6 +124,14 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(promotion_level(3), 2)
         self.assertEqual(promotion_level(7), 3)
 
+    def test_vorschau_mit_geschenkten_leveln(self):
+        g = Game()
+        g.stars = {"lehrer"}
+        g.promo_xp["ertrag"] = 7  # Level 3, mit Lehrer +10
+        vorschau = g.promo_effects({**g.promo_levels(), "ertrag": 4})
+        self.assertEqual(vorschau["ertrag"], promotion_effects({"ertrag": 14, "tempo": 10, "aufstieg": 10, "verstaerker": 10})["ertrag"])
+        self.assertEqual(g.promo_effects(), g.promo_effects(g.promo_levels()))
+
     def test_locked_below_minimum(self):
         g = Game(p_mult=PROMOTION_MIN / 2)
         self.assertFalse(g.promotion_unlocked())

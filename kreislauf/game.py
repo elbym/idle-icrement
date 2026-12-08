@@ -374,14 +374,20 @@ class Game:
     def promo_levels(self) -> dict[str, int]:
         return {k: promotion_level(xp) for k, xp in self.promo_xp.items()}
 
-    def promo_effects(self) -> dict[str, float]:
-        if self.challenge == "ohne_bef" or self.u_challenge == "gedaechtnislos":
+    def promo_bonus_levels(self) -> int:
+        """Geschenkte Level auf jeden Beförderungs-Bonus (Lehrer, Gedächtnislos)."""
+        return (LEHRER_LEVELS if self.star("lehrer") else 0) + (GEDAECHTNIS_LEVELS if self.u_done("gedaechtnislos") else 0)
+
+    def promo_boni_aktiv(self) -> bool:
+        return self.challenge != "ohne_bef" and self.u_challenge != "gedaechtnislos"
+
+    def promo_effects(self, levels: dict[str, int] | None = None) -> dict[str, float]:
+        """Wirkung der Boni; ``levels`` (Level aus Erfahrung) für Vorschauen, sonst die aktuellen."""
+        if not self.promo_boni_aktiv():
             return promotion_effects({})
-        levels = self.promo_levels()
-        bonus = (LEHRER_LEVELS if self.star("lehrer") else 0) + (GEDAECHTNIS_LEVELS if self.u_done("gedaechtnislos") else 0)
-        if bonus:
-            levels = {k: v + bonus for k, v in levels.items()}
-        return promotion_effects(levels)
+        bonus = self.promo_bonus_levels()
+        levels = self.promo_levels() if levels is None else levels
+        return promotion_effects({k: v + bonus for k, v in levels.items()})
 
     def broken(self) -> bool:
         """Grenzbruch gekauft: Punkte dürfen über die Grenze wachsen."""

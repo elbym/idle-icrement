@@ -19,7 +19,6 @@ from .game import (
     PROMOTIONS,
     UNLOCK_LEVEL,
     Game,
-    promotion_effects,
     promotion_xp_for,
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
@@ -896,22 +895,40 @@ class App:
             self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  +{fmt_int(gain)} Erfahrung   (setzt Ringe, Punkte und Prestige zurück)", self.color("ok"))
         else:
             self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  Erfahrung erst ab ×{plain(PROMOTION_MIN)}", dim)
-        y += 2
+        y += 1
+        bonus = g.promo_bonus_levels()
+        if not g.promo_boni_aktiv():
+            self.put(y, 1, "Die Boni wirken in dieser Herausforderung nicht (Faktoren ×1).", self.color("warn"))
+            y += 1
+        elif bonus:
+            self.put(y, 1, f"Level und Faktoren enthalten +{bonus} geschenkte Level (Lehrer, Gedächtnislos).", dim)
+            y += 1
+        y += 1
+        # Spalten: Überschrift mit denselben Breiten wie die Zeilen; Zahlen bündig zur Ziffer vor dem Exponenten
+        self.put(y, 1, f"    {'Bonus':<15}{'Level':>6}{'nächstes':>9}{'Faktor':>11}{'':5}{'nächster':>10}{'':5}"
+                       f"{'Erfahrung':>10}{'':5}{'fehlt':>8}{'':5}  nach Beförderung", dim)
+        y += 1
         levels = g.promo_levels()
-        effects = promotion_effects(levels)
+        effects = g.promo_effects()
         for i, (key, name, desc) in enumerate(PROMOTIONS):
+            if y + 1 >= bottom:
+                break
             sel = i == self.sel["befoerderung"]
-            lv_now, lv_after = g.promotion_preview(key)
+            lv, lv_after = g.promotion_preview(key)
+            nxt = g.promo_effects({**levels, key: lv + 1})[key]
+            fehlt = promotion_xp_for(lv + 1) - g.promo_xp[key]
             x = self.cursor(y, sel)
             x = self.put(y, x, f"{i + 1} {name:<15}", bold if sel else 0)
-            x = self.put(y, x, f"Lv {lv_now:>4}   Erfahrung {fmt_int(g.promo_xp[key])} / {fmt_int(promotion_xp_for(lv_now + 1))}  ")
-            x = self.put(y, x, f"×{fmt(effects[key])}", bold)
-            if lv_after > lv_now:
-                after = promotion_effects({**levels, key: lv_after})[key]
-                self.put(y, x, f" → ×{fmt(after)} Lv {lv_after:>4}", self.color("ok") | bold)
+            x = self.put(y, x, f" {lv + bonus:>5} {lv + bonus + 1:>8}")
+            x = self.put(y, x, f"   ×{fmt(effects[key])}", bold)
+            x = self.put(y, x, f"  ×{fmt(nxt)}")
+            x = self.put(y, x, f"   {fmt_int(g.promo_xp[key])} {fmt_int(fehlt)}", dim)
+            if gain:
+                after = g.promo_effects({**levels, key: lv_after})[key]
+                attr = self.color("ok") | bold if lv_after > lv else dim
+                self.put(y, x, f"  → {lv_after + bonus:>4} ×{fmt(after)}", attr)
             self.put(y + 1, 7, desc, dim)
-            y += 1
-            y += 1
+            y += 2
 
     def draw_upgrades(self, y: int, bottom: int) -> None:
         g = self.game

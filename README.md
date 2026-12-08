@@ -109,6 +109,9 @@ In den einzelnen Ansichten:
   Mult oder der Mult, den das nächste Prestige bringen würde). Sie setzt Ringe, Punkte
   **und** Prestige zurück und gibt `(P.Mult / 1e8) ^ 0,3` Erfahrung für **einen** von vier
   dauerhaften Boni. Level L braucht insgesamt 2^L − 1 Erfahrung.
+  Die Ansicht zeigt je Bonus das Level und das nächste, den Faktor jetzt und beim nächsten
+  Level, die Erfahrung und was bis zum nächsten Level fehlt, und rechts, welches Level und
+  welchen Faktor eine Beförderung jetzt bringen würde.
 
   | Bonus | Wirkung |
   |---|---|
