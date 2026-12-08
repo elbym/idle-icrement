@@ -253,7 +253,8 @@ class App:
             views.append("urknall")
         if g.urknalls > 0:
             views.append("sterne")
-        views.append("roguelike")
+        if g.rogue or g.has("kartenspiel"):
+            views.append("roguelike")
         return views
 
     def switch_view(self, step: int) -> None:

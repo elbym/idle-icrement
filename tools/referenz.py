@@ -35,7 +35,8 @@ def step(g: Game, t: float, state: dict) -> None:
     if not g.auto_on("urknall") and g.can_urknall() and g.auto_urknall_ready():
         g.urknall()
     for n in NODES:
-        g.buy_node(n.key)
+        if n.key != "kartenspiel":   # Spielmodus, kein Bonus: Balance ohne ihn
+            g.buy_node(n.key)
     if g.stars_editable():
         for key in STAR_ORDER:
             if len(g.stars) >= g.slots():

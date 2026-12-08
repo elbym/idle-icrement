@@ -94,17 +94,36 @@ In den einzelnen Ansichten:
   | Kern | 12 | 1e2500 | 20 | ×1000 |
 - **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
   (`█▉▊▋▌▍▎▏░`). Dauert eine Runde kürzer als 2 Sekunden (oder als 8 Bilder), wäre der
-  Füllstand nur ein unruhiges Flackern: Dann ist der Balken voll und eine weiche Welle aus
-  Schattierungen pendelt darin hin und her (Sinus: an den Rändern langsam, in der Mitte
-  schnell). Jeder Ring pendelt 6 % schneller als der vorige, daher laufen die Wellen
-  auseinander und überlagern sich ab und zu wieder. Je mehr Runden/s, desto heller und ruhiger der Balken:
+  Füllstand nur ein unruhiges Flackern: Dann ist der Balken voll, und eine Welle pendelt
+  darin langsam hin und her (Sinus: an den Rändern langsam, in der Mitte schnell). Unter
+  1e6 Runden/s besteht der Balken aus ASCII-Zeichen, erst danach (nach dem Grenzbruch) aus
+  Schattierungen. Jeder Ring pendelt 6 % schneller als der vorige, daher laufen die Wellen
+  auseinander und überlagern sich ab und zu wieder. Die frühen Stufen (je halbe
+  Zehnerpotenz eine, Pendel-Dauer hin und zurück 150 s):
+
+  | Runden/s | Grund | Welle | Beispiel |
+  |---|---|---|---|
+  | unter 3 | `.` | `_` | `[......._............]` |
+  | ab 3 | `.` | `_:_` | `[......_:_...........]` |
+  | ab 10 | `._` | `:` | `[._._._.:._._._._._._]` |
+  | ab 30 | `_` | `:` | `[_______:____________]` |
+  | ab 100 | `_` | `:#:` | `[______:#:___________]` |
+  | ab 300 | `:.` | `#` | `[:.:.:.:#:.:.:.:.:.:.]` |
+  | ab 1000 | `:` | `#*#` | `[::::::#*#:::::::::::]` |
+  | ab 3000 | `#_` | `*` | `[#_#_#_#*#_#_#_#_#_#_]` |
+  | ab 1e4 | `#` | Komet `_:*`, Kopf in Laufrichtung | `[#####_:*############]` |
+  | ab 3e4 | `#:.` | `*` | `[#:.#:.#*.#:.#:.#:.#:]` |
+  | ab 1e5 | `*.` | `#` | `[*.*.*.*#*.*.*.*.*.*.]` |
+  | ab 3e5 | `*` | zwei gespiegelte Wellen `#` | `[*******#****#*******]` |
+
+  Ab 1e6 Runden/s Schattierungen, je mehr Runden/s, desto heller und ruhiger:
 
   | Runden/s | Grund | Welle | Pendel-Dauer (hin und zurück) |
   |---|---|---|---|
-  | unter 1e6 | `█` | `▓▒▓` | 48 s |
-  | ab 1e6 | `▓` | `▒` | 60 s |
-  | ab 1e20 | `▒` | `░` | 75 s |
-  | ab 1e100 | `░` | `▒` | 90 s |
+  | ab 1e6 | `█` | `▓▒▓` | 150 s |
+  | ab 1e20 | `▓` | `▒` | 180 s |
+  | ab 1e60 | `▒` | `░` | 220 s |
+  | ab 1e150 | `░` | `▒` | 270 s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
   Die Kopfzeile zeigt die Formel der Punkte/s mit den Teilen, die gerade wirken, z. B.
   `Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s`. Je mehr Stellen ein Teil zu
@@ -225,6 +244,12 @@ In den einzelnen Ansichten:
   | Grenzgänger | 15 | Grenzbruch-Bonus ^3 → ^3,5 |
   | Urfeuer | 25 | Mult-Zuwachs × (1 + Funken insgesamt) |
   | Sternenstaub II | 50 | +1 Konstellations-Platz |
+  | Kartenspiel | 1 | schaltet den Roguelike-Lauf frei |
+
+  **Roguelike-Lauf** (Reiter „Roguelike“, nach dem Knoten „Kartenspiel“): ein eigener
+  Spielstand (`save-roguelike.json` neben dem normalen) von null an, mit Bonus-, Malus-
+  und Pakt-Karten, die von Zeit zu Zeit zur Wahl liegen. `w` wechselt zwischen normalem
+  Spiel und Lauf, beide werden vorher gespeichert.
 
   **Konstellationen** (Ansicht „Sterne“): dauerhafte Boni, aber nur so viele gleichzeitig,
   wie es Plätze gibt (2 am Anfang, mehr durch Meilensteine, Funken-Baum und

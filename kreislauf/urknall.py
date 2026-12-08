@@ -69,6 +69,7 @@ NODES = [
     Node("grenzgaenger", "Grenzgänger", "Grenzbruch-Bonus ^3 → ^3,5", D(15), ("tiefenzeit",)),
     Node("urfeuer", "Urfeuer", "Mult-Zuwachs × (1 + Funken insgesamt)", D(25), ("tiefenzeit", "kernkraft")),
     Node("sternenstaub2", "Sternenstaub II", "+1 Konstellations-Platz", D(50), ("sternenstaub", "urfeuer")),
+    Node("kartenspiel", "Kartenspiel", "schaltet den Roguelike-Lauf frei (eigener Spielstand, Reiter „Roguelike“)", D(1)),
 ]
 NODE_BY_KEY = {n.key: n for n in NODES}
 

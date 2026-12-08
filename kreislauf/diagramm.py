@@ -109,21 +109,41 @@ BLOCK_LEER = "░"
 _ACHTEL = " ▏▎▍▌▋▊▉"   # Index = Achtel des Feldes; 0 kommt nicht vor (dann ░)
 SCHATTEN = "░▒▓█"     # hell → voll; Index = Helligkeit 0…3
 # Läuft eine Runde schneller ab als RUNDE_SICHTBAR_S oder als so viele Bilder,
-# springt der Füllstand nur noch unruhig hin und her: Dann ist der Balken voll
-# und eine weiche Welle aus Schattierungen pendelt darin (Sinus).
+# springt der Füllstand nur noch unruhig hin und her: Dann ist der Balken voll,
+# und eine Welle pendelt darin (Sinus). Unter BLOCK_AB Runden/s aus ASCII-Zeichen
+# (FRUEH_STUFEN), danach aus Schattierungen (LAUF_STUFEN, nach dem Grenzbruch).
 RUNDE_SICHTBAR_S = 2.0
 RUNDE_SICHTBAR_BILDER = 8
-# Je mehr Runden/s, desto heller und ruhiger der Balken: Grund von █ bis ░,
-# flachere Welle, längere Pendel-Dauer.
+# Frühe Stufen, eine je halbe Zehnerpotenz, schnellste zuerst:
+# (ab Runden/s, Grundmuster (gekachelt), Wellenprofil, Art).
+# Art: "pendel" = Profil mittig am Pendel, "komet" = Profil endet am Pendel und
+# zeigt in die Laufrichtung, "zwei" = zweites, gespiegeltes Pendel.
+FRUEH_STUFEN = (
+    (3e5, "*", "#", "zwei"),
+    (1e5, "*.", "#", "pendel"),
+    (3e4, "#:.", "*", "pendel"),
+    (1e4, "#", "_:*", "komet"),
+    (3e3, "#_", "*", "pendel"),
+    (1e3, ":", "#*#", "pendel"),
+    (3e2, ":.", "#", "pendel"),
+    (1e2, "_", ":#:", "pendel"),
+    (3e1, "_", ":", "pendel"),
+    (1e1, "._", ":", "pendel"),
+    (3e0, ".", "_:_", "pendel"),
+    (0.0, ".", "_", "pendel"),
+)
+FRUEH_DAUER = 150.0   # Pendel-Dauer der frühen Stufen in s
+# Ab hier Schattierungen: je mehr Runden/s, desto heller und ruhiger.
 # (ab Runden/s, Grund 0–3 als Index in SCHATTEN, Tiefe der Welle (negativ = dunkler),
 #  Radius in Feldern, Pendel-Dauer in s), schnellste Stufe zuerst.
 # Ganzzahlige Radien halten die Form der Welle beim Gleiten fast gleich.
 LAUF_STUFEN = (
-    (1e100, 0, -1, 1, 90.0),   # ░ mit ▒
-    (1e20, 1, 1, 1, 75.0),     # ▒ mit ░
-    (1e6, 2, 1, 1, 60.0),      # ▓ mit ▒
-    (0.0, 3, 2, 2, 48.0),      # █ mit ▓▒▓
+    (1e150, 0, -1, 1, 270.0),  # ░ mit ▒
+    (1e60, 1, 1, 1, 220.0),    # ▒ mit ░
+    (1e20, 2, 1, 1, 180.0),    # ▓ mit ▒
+    (1e6, 3, 2, 2, 150.0),     # █ mit ▓▒▓
 )
+BLOCK_AB = LAUF_STUFEN[-1][0]
 # Jeder Ring pendelt um diesen Anteil schneller als der vorige und mit eigener
 # Phase: Die Wellen laufen auseinander und überlagern sich ab und zu (Schwebung).
 PENDEL_VERSATZ = 0.06
@@ -132,18 +152,43 @@ PENDEL_PHASE = 2.4   # Radiant je Ring (etwa der goldene Winkel)
 
 def pendel_x(width: int, dauer: float, t: float, ring: int = 0) -> float:
     """Mitte der Welle (0 … width−1) zur Uhrzeit t."""
-    winkel = 2 * math.pi * (1 + PENDEL_VERSATZ * ring) * t / dauer + PENDEL_PHASE * ring
-    return (width - 1) * (0.5 - 0.5 * math.cos(winkel))
+    return (width - 1) * (0.5 - 0.5 * math.cos(_winkel(dauer, t, ring)))
+
+
+def _winkel(dauer: float, t: float, ring: int) -> float:
+    return 2 * math.pi * (1 + PENDEL_VERSATZ * ring) * t / dauer + PENDEL_PHASE * ring
+
+
+def _frueh(speed: float, width: int, t: float, ring: int) -> str:
+    """Innenteil eines Balkens der frühen Stufen (ASCII), genau ``width`` Zeichen."""
+    _, muster, profil, art = next(st for st in FRUEH_STUFEN if speed >= st[0])
+    zellen = [muster[c % len(muster)] for c in range(width)]
+    x = round(pendel_x(width, FRUEH_DAUER, t, ring))
+    if art == "komet":
+        if math.sin(_winkel(FRUEH_DAUER, t, ring)) < 0:   # läuft nach links: Kopf links
+            starts, profil = [x], profil[::-1]
+        else:
+            starts = [x - len(profil) + 1]
+    else:
+        starts = [x - len(profil) // 2]
+        if art == "zwei":
+            starts.append(width - 1 - x - len(profil) // 2)
+    for start in starts:
+        for i, z in enumerate(profil):
+            if 0 <= start + i < width:
+                zellen[start + i] = z
+    return "".join(zellen)
 
 
 def balken(progress: float, speed: float, width: int, fps: float, t: float, ring: int = 0) -> str:
     """Balken mit genau ``width`` + 2 Zeichen.
 
     Ist eine Runde zu kurz, um ihren Fortschritt zu sehen, ist der Balken voll
-    und eine Welle zeigt die Aktivität; je mehr Runden/s, desto heller und
-    ruhiger (``t`` = Uhrzeit in Sekunden, ``ring`` verstimmt das Pendel).
+    und eine Welle zeigt die Aktivität; das Zeichen hängt von den Runden/s ab (``t`` = Uhrzeit in Sekunden, ``ring`` verstimmt das Pendel).
     """
     if speed * RUNDE_SICHTBAR_S >= 1.0 or speed / fps * RUNDE_SICHTBAR_BILDER >= 1.0:
+        if speed < BLOCK_AB:
+            return "[" + _frueh(speed, width, t, ring) + "]"
         grund, tiefe, radius, dauer = next(st[1:] for st in LAUF_STUFEN if speed >= st[0])
         x = pendel_x(width, dauer, t, ring)
         zellen = []

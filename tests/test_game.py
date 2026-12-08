@@ -638,21 +638,30 @@ class BalkenTest(unittest.TestCase):
         from kreislauf.diagramm import balken
         # ab einer Runde in 2 s (bzw. 8 Bildern) ist der Balken voll und pendelt
         self.assertEqual(balken(0.3, 0.4, 10, 4, 0.0), "[███░░░░░░░]")   # 2,5 s je Runde: Füllstand
-        self.assertEqual(balken(0.3, 0.5, 10, 4, 0.0), "[▒▓████████]")     # Start links
-        self.assertEqual(balken(0.3, 0.5, 10, 4, 24.0), "[████████▓▒]")    # halbe Pendel-Dauer: rechts
+        self.assertEqual(balken(0.3, 0.5, 10, 4, 0.0), "[_.........]")     # Start links
+        self.assertEqual(balken(0.3, 0.5, 10, 4, 75.0), "[........._]")    # halbe Pendel-Dauer: rechts
         self.assertEqual(balken(0.3, 0.2, 10, 30, 0.0)[1], "█")            # 30 Bilder/s: wieder Füllstand
+        # frühe Stufen in ASCII: Grundmuster gekachelt, Profil am Pendel
+        self.assertEqual(balken(0, 10, 8, 4, 0.0), "[:_._._._]")
+        self.assertEqual(balken(0, 1e3, 9, 4, 37.5), "[:::#*#:::]")     # Viertel: Mitte
+        self.assertEqual(balken(0, 3e5, 8, 4, 0.0), "[#******#]")       # zwei Wellen, gespiegelt
+        # Komet: Kopf zeigt in Laufrichtung
+        self.assertEqual(balken(0, 1e4, 9, 4, 37.5), "[##_:*####]")     # nach rechts
+        self.assertEqual(balken(0, 1e4, 9, 4, 112.5), "[####*:_##]")    # nach links
+        # ab 1e6 Runden/s Schattierungen
+        self.assertEqual(balken(0, 1e6, 10, 4, 0.0), "[▒▓████████]")
         # je mehr Runden/s, desto heller: █ → ▓ → ▒ → ░
-        self.assertEqual(balken(0, 1e7, 8, 4, 0.0), "[▒▓▓▓▓▓▓▓]")
-        self.assertEqual(balken(0, 1e30, 8, 4, 0.0), "[░▒▒▒▒▒▒▒]")
+        self.assertEqual(balken(0, 1e21, 8, 4, 0.0), "[▒▓▓▓▓▓▓▓]")
+        self.assertEqual(balken(0, 1e70, 8, 4, 0.0), "[░▒▒▒▒▒▒▒]")
         self.assertEqual(balken(0, 1e200, 8, 4, 0.0), "[▒░░░░░░░]")
         for t in (0.0, 3.3, 17.8, 123.4):
             for ring in range(10):
                 self.assertEqual(len(balken(0, 1e250, 20, 4, t, ring)), 22)
 
     def test_ruhig(self):
-        from kreislauf.diagramm import LAUF_STUFEN, pendel_x
+        from kreislauf.diagramm import FRUEH_DAUER, LAUF_STUFEN, pendel_x
         # bei 4 Bildern/s bewegt sich die Mitte pro Bild höchstens ein Feld
-        for *_, dauer in LAUF_STUFEN:
+        for dauer in [st[-1] for st in LAUF_STUFEN] + [FRUEH_DAUER]:
             schritte = [abs(pendel_x(20, dauer, (i + 1) / 4, 9) - pendel_x(20, dauer, i / 4, 9)) for i in range(400)]
             self.assertLess(max(schritte), 1.0)
 

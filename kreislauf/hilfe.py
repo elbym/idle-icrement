@@ -12,7 +12,7 @@ import textwrap
 
 from .abzeichen import ABZEICHEN, STUFEN, bekannt, erreicht
 from .chronik import EVENTS
-from .diagramm import LAUF_STUFEN
+from .diagramm import BLOCK_AB, FRUEH_STUFEN, LAUF_STUFEN
 from .game import (
     ASC_POWER,
     BASE_CAP,
@@ -66,7 +66,8 @@ Zeile = tuple[str, str]   # (Stil, Text); Stil: "h" Überschrift, "ok" erreicht,
 
 def _regeln(g: Game) -> list[Zeile]:
     erste = ", ".join(str(m) for m in MILESTONE_FIRST)
-    lauf = ", ".join(plain_simple(st[0]) for st in reversed(LAUF_STUFEN) if st[0])
+    lauf = ", ".join(plain_simple(st[0]) for st in reversed(LAUF_STUFEN) if st[0] > BLOCK_AB)
+    frueh = len(FRUEH_STUFEN)
     k = bekannt(g)
     z: list[Zeile] = [
         ("h", "Ringe"),
@@ -79,7 +80,9 @@ def _regeln(g: Game) -> list[Zeile]:
              f"der Ring auf Level {START_LEVEL} zurück. Sein Mult wächst danach {plain_simple(ASC_POWER)}-mal "
              "schneller, Level werden teurer."),
         ("", "• Der Balken zeigt die laufende Runde. Ist eine Runde zu kurz, um zuzusehen, ist er voll "
-             "und eine weiche Welle pendelt darin hin und her; ab " + lauf + " Runden/s wird der Balken "
+             "und eine Welle pendelt langsam darin hin und her. Bis " + plain_simple(BLOCK_AB) + " Runden/s "
+             f"wechselt das Bild in {frueh} Stufen aus . _ : # * (Muster, Komet, zwei Wellen), danach █ mit ▓-Welle; "
+             "ab " + lauf + " Runden/s wird der Balken "
              "heller und ruhiger, bis er nur noch aus ░ besteht. Jeder Ring pendelt etwas anders, so laufen die Wellen auseinander und "
              "treffen sich ab und zu."),
         ("h", "Prestige"),
