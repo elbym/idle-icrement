@@ -157,7 +157,6 @@ PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
 UP_BASE = D(1)
 GEDULD_POWER = 0.05     # Upgrade Geduld: Hochzahl je Verdopplung der Laufzeit (in Minuten + 1)
 LOG_INF_LIMIT = log10(INF_LIMIT)
-LOG_INF_LIMIT_F = float(LOG_INF_LIMIT)
 MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
 OFFLINE_MAX_SECONDS = 24 * 3600
@@ -412,6 +411,7 @@ class Game:
     wirkung_n: int = field(default=0, repr=False, compare=False)
     # nicht gespeichert: zusammengerechnete Wirkung der Karten (Schlüssel, Wirkung) und Änderungszähler
     _karten: tuple = field(default=((), None), repr=False, compare=False)
+    _prestige_cache: tuple = field(default=(None, None), repr=False, compare=False)
     _karten_version: int = field(default=0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -903,11 +903,11 @@ class Game:
         heapq.heapify(heap)
         queued = {i for _, i in heap}
         ratio = {r.index: r.cost_ratio for r in self.rings}
-        schwelle = True
+        naechste = 64
         while heap and self.score >= heap[0][0]:
-            if n >= 64 and schwelle:   # viele Käufe: der Rest auf einmal bis zur Preisschwelle, dann einzeln
-                schwelle = False
+            if n >= naechste:   # viele Käufe: auf einmal bis zur Preisschwelle, dann wieder einzeln
                 n += self._bis_schwelle()
+                naechste = n + 64
                 heap = [(r.cost, r.index) for r in self.unlocked_rings() if not r.at_cap]
                 heapq.heapify(heap)
                 queued = {i for _, i in heap}
@@ -952,6 +952,11 @@ class Game:
             return m + math.log10(sum(10 ** (x - m) for x in terme))
 
         lo, hi = min(d[1] for d in daten), ls
+        # Schaltet ein Ring auf Level UNLOCK_LEVEL den nächsten frei, endet die Schwelle bei diesem
+        # Level: Danach konkurriert der neue Ring mit, das erledigt der Heap (wie „immer das günstigste“).
+        last = self.unlocked_rings()[-1]
+        if len(self.unlocked_rings()) < self.max_rings() and last.level < UNLOCK_LEVEL and not last.asc:
+            hi = min(hi, flog10(last.cost) + (UNLOCK_LEVEL - 1 - last.level) * flog10(last.cost_ratio))
         if lo > hi or log_summe(anzahl(lo)) > ls:
             return 0
         for _ in range(25):   # Breite/2^25 reicht: Reste unter der Schwelle kauft der Heap
@@ -992,19 +997,24 @@ class Game:
         """(Mult, Exponent) die ein Prestige jetzt bringen würde."""
         if self.score < PRESTIGE_MIN:
             return ONE, ONE
-        # ponytail: in float-Logarithmen; Decimal-Potenzen kosteten hier ~0,15 ms pro Aufruf
-        lg = flog10(self.score)
-        if lg > LOG_INF_LIMIT_F:
+        # Genau in Decimal (float verschob Entscheidungen der Automatik und des Bots), dafür
+        # zwischengespeichert: Pro Bild fragen Oberfläche und Automatik mehrmals nach demselben Stand.
+        w = self.karten()
+        key = (self.score, self.star("ausdauer"), "ungebremst" in w, w.p_gain)
+        if self._prestige_cache[0] == key:
+            return self._prestige_cache[1]
+        lg = log10(self.score)
+        if lg > LOG_INF_LIMIT:
             # Über der Grenze zählen nur √(zusätzliche Stellen), sonst schaukelt
             # sich Prestige → Punkte → Prestige ins Unendliche auf.
-            power = 0.6 if self.star("ausdauer") else 0.5
-            if "ungebremst" in self.karten():
-                power = 1.0
-            lg = LOG_INF_LIMIT_F + (lg - LOG_INF_LIMIT_F) ** power
+            power = D("0.6") if self.star("ausdauer") else D("0.5")
+            if "ungebremst" in w:
+                power = ONE
+            lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT) ** power
         lg -= 9
-        k = math.floor(lg)   # ganzzahliger Teil exakt in Decimal, nur der Rest über float
-        mult = D(repr(float(PRESTIGE_BASE) ** (lg - k))) * PRESTIGE_BASE ** k
-        return mult * self.karten().p_gain, ONE + D(repr(lg)) / PRESTIGE_EXP_DIV
+        ergebnis = (PRESTIGE_BASE ** lg * w.p_gain, ONE + lg / PRESTIGE_EXP_DIV)
+        self._prestige_cache = (key, ergebnis)
+        return ergebnis
 
     def can_prestige(self) -> bool:
         if self.score < PRESTIGE_MIN:
