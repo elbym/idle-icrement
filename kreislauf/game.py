@@ -38,6 +38,7 @@ import time
 from dataclasses import dataclass, field
 
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, AUSGESCHLAFEN_S
+from .kurven import tempo_faktor
 from .chronik import History, progress_index
 from .diagramm import FUELL_ASC
 from .karten import (
@@ -645,7 +646,12 @@ class Game:
         w = self.karten()
         if ("nur_rot" in w and r.index) or r.index == w.ring_aus:
             return 0.0
-        speed = RING_DEFS[r.index][3] * r.level * mods.milestone ** r.milestones * mods.speed
+        if r.level <= 0:
+            return 0.0
+        # Ring-Kurve: statt Level zählt Obergrenze · Kurve(Level / Obergrenze), siehe kurven.py
+        cap = r.cap
+        speed = (RING_DEFS[r.index][3] * cap * tempo_faktor(r.index, r.level / cap)
+                 * mods.milestone ** r.milestones * mods.speed)
         return min(speed, MAX_SPEED)
 
     def ring_gain(self, r: Ring, mods: Modifiers | None = None) -> D:

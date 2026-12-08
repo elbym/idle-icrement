@@ -36,6 +36,7 @@ from . import urknall as ur
 from .urknall import STUFEN as SCHMIEDE_STUFEN, VEREDEL_STUFE
 from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int, plain_time
 from .pool import ACTIVE_SECONDS, Pool, entry_for, partner_dicts
+from .kurven import form_name, skizze, tempo_faktor
 
 AUTOSAVE_SECONDS = 30
 PUBLISH_SECONDS = 10   # so oft bekommt der Verbund-Thread den eigenen Stand
@@ -1135,7 +1136,8 @@ class App:
         elif g.urknalls and n < len(g.rings):
             ab = RING_DEFS[n][6]
             hinweis = f"   ? {g.rings[n].name}: erst ab {ab} Urknalls (×{plain(RING_DEFS[n][5])} Mult-Zuwachs)"
-        first, count = self.scroll(y, bottom - (1 if hinweis else 0), len(frei))
+        # unterste Zeile: Kurve des ausgewählten Rings
+        first, count = self.scroll(y, bottom - 1 - (1 if hinweis else 0), len(frei))
         zeilen = frei[first:first + count]
         if "kopfstand" in g.karten():   # Malus „Kopfstand“
             zeilen = zeilen[::-1]
@@ -1155,8 +1157,25 @@ class App:
             else:
                 self.put(y, x, fmt(cost), self.color("ok") if afford else dim)
             y += 1
-        if hinweis and y < bottom:
+        if hinweis and y < bottom - 1:
             self.put(y, 2, hinweis, dim)
+        if self.sel["ringe"] in werte:
+            self.draw_kurve(bottom - 1, g.rings[self.sel["ringe"]], werte[self.sel["ringe"]])
+
+    def draw_kurve(self, y: int, r, werte) -> None:
+        """Form der Ring-Kurve mit der aktuellen Stelle und dem Tempo-Faktor gegenüber gleichmäßig."""
+        dim = curses.A_DIM
+        level, cap = werte[0], werte[1]
+        x_rel = level / cap if cap else 0.0
+        breite = 24
+        sk = skizze(r.index, breite)
+        pos = min(breite - 1, int(x_rel * breite))
+        x = self.put(y, 3, f"Kurve {r.name:<8} {form_name(r.index):<13} ", dim)
+        x = self.put(y, x, sk[:pos], dim)
+        x = self.put(y, x, sk[pos], self.color(r.color) | curses.A_BOLD | curses.A_REVERSE)
+        x = self.put(y, x, sk[pos + 1:], dim)
+        faktor = tempo_faktor(r.index, x_rel) / x_rel if x_rel > 0 else 1.0
+        self.put(y, x + 2, f"Tempo ×{fmt(faktor)} gegenüber gleichmäßig", dim)
 
     def _ring_werte(self, frei, mods) -> dict:
         """Zahlen je Ring für die Ansicht. Kurz nach einem Zurücksetzen (Prestige fast jede Sekunde)

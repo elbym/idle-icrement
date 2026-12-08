@@ -157,6 +157,22 @@ Alle Regeln und Formeln, nach Ebene geordnet. Aufklappen, wenn du es genau wisse
   ×1,5 schneller. Ascension behält sie, Prestige setzt sie zurück.
 - **Ascension:** An der Obergrenze (100, +10 je Ascension) fällt der Ring auf Level 5 zurück.
   Sein Mult wächst danach 10-mal schneller, die Level werden teurer.
+- **Ring-Kurven:** Runden/s wachsen nicht gleichmäßig mit dem Level, sondern nach einer
+  eigenen Kurve je Ring über x = Level / Obergrenze:
+  Runden/s = Grundtempo · Obergrenze · g(x) · 1,5^Meilensteine · Boni.
+  Die zehn Grund-Ringe haben logistische S-Kurven, deren steilste Stelle von Ring zu Ring
+  wandert: (i − 0,5) / 10, also 0,05 bei Rot und 0,95 bei Weiß (Steilheit 10). Jede Kurve ist
+  auf **gleiche Fläche** normiert: Über den ganzen Bereich gemittelt dreht jeder Ring so schnell
+  wie bei gleichmäßigem Anstieg. Die unterste Zeile der Ringe-Ansicht zeigt die Kurve des
+  gewählten Rings, die aktuelle Stelle und den Faktor gegenüber gleichmäßig.
+
+  | Ring | Faktor bei x = 0,25 | 0,5 | 0,75 | an der Obergrenze |
+  |---|---|---|---|---|
+  | Rot | ×1,9 | ×1,2 | ×0,79 | ×0,59 |
+  | Gelb | ×1,3 | ×1,3 | ×0,92 | ×0,69 |
+  | Türkis | ×0,40 | ×1,1 | ×1,2 | ×0,91 |
+  | Blau | ×0,09 | ×0,51 | ×1,4 | ×1,4 |
+  | Weiß | ×0,02 | ×0,11 | ×0,82 | ×3,2 |
 - Setzt ein Prestige die Ringe zurück, zeigt die Ansicht bis zu 10 s den höheren Stand von
   vorher, damit nichts flackert. Gerechnet wird mit den echten Werten.
 
@@ -170,6 +186,20 @@ Alle Regeln und Formeln, nach Ebene geordnet. Aufklappen, wenn du es genau wisse
 | Pulsar | 5 | 1e1200 | 8 | ×100 |
 | Quasar | 8 | 1e1800 | 12 | ×300 |
 | Kern | 12 | 1e2500 | 20 | ×1000 |
+
+Auch die Urknall-Ringe haben eigene Kurven (ebenfalls auf gleiche Fläche normiert):
+
+| Ring | Kurve | Form | an der Obergrenze |
+|---|---|---|---|
+| Nebel | Gompertz e^(−6·e^(−6x)) | langes Verdichten, weich auslaufender Anstieg | ×0,81 |
+| Komet | glatte Stufe bei x = 0,5 (Breite 0,06) | „Periheldurchgang“ | ×1 |
+| Nova | Smootherstep 6x⁵ − 15x⁴ + 10x³ | ruhig an den Enden, Ausbruch dazwischen | ×1 |
+| Pulsar | x + sin(8πx) / (8π) | pulsiert in vier Takten | ×1 |
+| Quasar | x / (1 − 0,95x) | Pol knapp hinter der Obergrenze | ×4,4 |
+| Kern | Teufelstreppe (Cantor-Funktion) | steigt nur in fraktalen Sprüngen | ×1 |
+
+Spät im Spiel werden die Ringe nach jeder Ascension sofort wieder bis zur Obergrenze
+gekauft; dann zählt vor allem der Faktor an der Obergrenze.
 
 </details>
 

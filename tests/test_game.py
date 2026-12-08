@@ -6,6 +6,8 @@ import json
 
 from kreislauf.game import promotion_effects, PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
 from kreislauf.infinity import INF_LIMIT
+from kreislauf.game import RING_DEFS
+from kreislauf.kurven import tempo_faktor
 from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, log10, plain
 
 
@@ -38,10 +40,11 @@ class RingTests(unittest.TestCase):
 
     def test_tick_produces_score_and_mult(self):
         g = Game()
-        g.tick(1.0)  # 5 Level * 0.25 = 1.25 Runden/s -> 1 Runde
-        self.assertEqual(g.score, D(1))
+        speed = g.ring_speed(g.rings[0])   # Rot mit 5 Leveln (Form siehe kurven.py)
+        g.tick(1.0)
+        self.assertEqual(g.score, D(int(speed)))   # 1 Punkt je Runde am Anfang
         self.assertGreater(g.rings[0].mult, D(1))
-        self.assertAlmostEqual(g.rings[0].progress, 0.25)
+        self.assertAlmostEqual(g.rings[0].progress, speed - int(speed))
 
     def test_ascension(self):
         g = Game()
@@ -153,11 +156,11 @@ class MilestoneTests(unittest.TestCase):
     def test_milestone_speeds_up_and_survives_ascension(self):
         g = Game(score=D("1e30"))
         r = g.rings[0]
-        before = g.ring_speed(r) / r.level
         for _ in range(25):
             g.buy(0)
         self.assertEqual(r.milestones, 1)
-        self.assertAlmostEqual(g.ring_speed(r) / r.level, before * 1.5)
+        ohne = RING_DEFS[0][3] * r.cap * tempo_faktor(0, r.level / r.cap) * g.modifiers().speed
+        self.assertAlmostEqual(g.ring_speed(r), ohne * 1.5)
         r.level = r.cap
         g.ascend(0)
         self.assertEqual(r.milestones, 1)  # zählt über Ascensions hinweg

@@ -43,10 +43,12 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/abzeichen.py` | Abzeichen (Daten und Prüfungen, ohne Import von `game`) und die gemeinsamen Abfragen `erreicht()`/`bekannt()` für Ebenen |
 | `kreislauf/hilfe.py` | Texte des Hilfe-Dialogs (`?`/`h`), Zahlen aus den Spielkonstanten, spätere Ebenen erst nach Freischaltung |
 | `kreislauf/ui.py` | curses-Oberfläche: Klasse `App`, Ansichten, Tasten |
+| `kreislauf/kurven.py` | Ring-Kurven: Tempo-Form je Ring über Level / Obergrenze (S-Kurven, Urknall-Formen), auf gleiche Fläche normiert |
 | `kreislauf/pool.py` | Verbund: Einträge `pool/<id>.json`, Git-Abgleich im Hintergrund-Thread (`Pool`) |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
 | `tools/referenz.py` | Referenz-Bot: `step()` ist die Strategie, auch für Balance-Simulationen |
 | `tests/test_game.py` | Unit-Tests (Logik, Zahlenformat, Speichern, Chronik, Urknall, Verbund-Boni) |
+| `tests/test_kurven.py` | Ring-Kurven: Enden, Fläche, steigt nur, Form |
 | `tests/test_pool.py` | Verbund-Dateien und Abgleich mit einem lokalen Bare-Repository |
 | `docs/plan.md` | Stufenplan, Entscheidungen, Simulationsergebnisse, offene Ideen |
 | `README.md` | Spieler-Doku: Steuerung, alle Formeln und Tabellen |
@@ -77,6 +79,9 @@ gespeicherte Partner.
   das Ergebnis fast unabhängig von der Bildrate. `automate()` läuft im festen Takt
   `AUTO_TAKT` (1 s Spielzeit, wie der Bot), nicht pro Bild: Spät steigt jeder Aufruf
   alle Ringe einmal auf, pro Bild hinge das Tempo sonst an der Bildrate.
+- `ring_speed()` rechnet mit Obergrenze · `kurven.tempo_faktor(i, Level / Obergrenze)` statt
+  mit dem Level (Ring-Kurven, `kurven.py`). Steilheit `S_STEIL` und Formstärke `FORM_STAERKE`
+  lassen sich für Simulationen mit `kurven.neu_einstellen(k, w)` ändern; w = 0 ist linear.
 - `catch_up()` (Offline) läuft in höchstens 2000 Schritten über höchstens 24 h.
 - `buy_all()` nutzt einen Heap (wichtig für die CPU-Last bei voller Automatik).
 - `wirkung()` zerlegt log10(Punkte/s) in die Teile der Formel (Kopfzeile, Verlauf
@@ -138,12 +143,12 @@ Bisherige Zielwerte (Referenz-Bot):
 
 | Meilenstein | Spielzeit |
 |---|---|
-| erstes Prestige | ~5 min |
+| erstes Prestige | ~4 min |
 | erste Beförderung | ~13 min |
-| erste Unendlichkeit | ~3 h 10 |
-| Grenzbruch | ~6 h 30 |
-| erster Urknall | ~8 h 23 |
-| Urknall 2 / 3 / 4 / 5 erreicht bis | 13:00 / 15:00 / 16:30 / 18:00 (Halbstunden-Raster) |
+| erste Unendlichkeit | ~3 h 16 |
+| Grenzbruch | ~6 h 44 |
+| erster Urknall | ~8 h 38 |
+| Urknall 2 / 3 / 4 / 5 | 12:59 / 14:59 / 16:36 / 18:00 (mit Ring-Kurven, Stufe 7) |
 
 Gelernte Lektionen:
 - Exponentielle Rückkopplungen explodieren (Prestige über der Grenze ist deshalb

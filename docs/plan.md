@@ -12,7 +12,7 @@ Stand der Stufen:
 | 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
 | 5 | Abzeichen: 20 Stück über dem unteren Trennstrich, Liste in der Hilfe | ✅ |
 | 6 | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | ✅ |
-| 7 | Ring-Kurven: jeder Grund-Ring dreht nach einer eigenen S-Kurve über Level / Obergrenze | geplant |
+| 7 | Ring-Kurven: jeder Ring dreht nach einer eigenen Kurve über Level / Obergrenze | ✅ |
 
 Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
 in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
@@ -544,8 +544,11 @@ Faktor gegenüber heute (Spalte x = heute) mit k = 10, w = 1:
 - **Obergrenze** ist je Ring verschieden (100 + 10 je Ascension, in der
   Herausforderung „kurz“ 50 + 5, Karten ändern sie). x bezieht sich immer auf die
   aktuelle Obergrenze des Rings, daher passt die Kurve überall.
-- **Urknall-Ringe** (Nebel bis Kern) bleiben linear. Die Kurven sind für die zehn
-  Grund-Ringe gedacht; eine Fortsetzung wäre ein eigener Schritt.
+- **Urknall-Ringe** bekommen je eine eigene, nie fallende Form (gleiche Normierung):
+  Nebel Gompertz-Kurve, Komet glatte Stufe in der Mitte (aufsummierte Gauß-Glocke),
+  Nova Smootherstep, Pulsar gewellte Gerade x + sin(2πnx)/(2πn), Quasar Hyperbel
+  x/(1 − a·x) mit a < 1, Kern Teufelstreppe (Cantor-Funktion). Vorher messen, welches x
+  diese teuren Ringe überhaupt erreichen.
 - **Meilensteine** zählen gekaufte Level wie bisher; die Kurve ändert nur das Tempo.
 - **CPU:** g(x) ist eine float-Rechnung mit zwei `exp`; Mittelwert und
   Normierung je Ring werden einmal beim Import berechnet. `ring_speed` wird pro
@@ -583,6 +586,48 @@ daneben, wird über k und w nachgeregelt, nicht über andere Konstanten.
 5. Referenzkurve neu erzeugen (`python3 tools/referenz.py 18`), Zielwerte in
    CLAUDE.md, README und hier nachtragen
 6. Messung: CPU, 120 Spalten
+
+## Stufe 7: Ergebnis
+
+Umgesetzt in `kreislauf/kurven.py`; `ring_speed()` nutzt Obergrenze ·
+`tempo_faktor(i, Level / Obergrenze)`. Gewählt: **k = 10, w = 1**, gleiche Fläche.
+Kein neues Feld im Spielstand.
+
+### Simulation (Referenz-Bot, bis zum 3. Urknall)
+
+| k | w | erstes Prestige | erste Unendlichkeit | Grenzbruch | Urknall 1 / 2 / 3 | Anteil Weiß an den Runden |
+|---|---|---|---|---|---|---|
+| – | 0 (linear) | 4:39 | 3:10 | 6:32 | 8:23 / 12:41 / 14:42 | 1,2 % |
+| 6 | 0,5 | 4:22 | 3:24 | 6:44 | 8:32 / 12:56 / 14:58 | 1,8 % |
+| 10 | 0,5 | 4:16 | 3:14 | 6:33 | 8:21 / 12:29 / 14:28 | 2,4 % |
+| 16 | 0,5 | 4:13 | 3:13 | 6:34 | 8:27 / 12:37 / 14:39 | 3,3 % |
+| 6 | 0,75 | 4:10 | 3:20 | 6:41 | 8:29 / 12:45 / 14:48 | 2,3 % |
+| 10 | 0,75 | 4:08 | 3:21 | 6:43 | 8:36 / 13:12 / 15:14 | 3,1 % |
+| 16 | 0,75 | 4:09 | 3:17 | 6:40 | 8:33 / 12:52 / 14:49 | 4,2 % |
+| 6 | 1 | 4:09 | 3:18 | 6:40 | 8:28 / 12:44 / 14:44 | 2,6 % |
+| **10** | **1** | **4:08** | **3:16** | **6:44** | **8:38 / 12:59 / 14:59** | **3,9 %** |
+| 16 | 1 | 4:18 | 3:27 | 7:00 | 8:54 / 12:53 / 14:55 | 5,0 % |
+
+Alle Varianten liegen innerhalb ±15 %. k = 10, w = 1 ist die stärkste Ausprägung mit
+höchstens +3 % beim Urknall; Rot trägt 54 % statt 59 % der Runden, Weiß 3,9 % statt 1,2 %.
+Langer Lauf bis zum 12. Urknall: 26:38 statt 26:01 (+2 %), jeder Urknall 15–37 min später.
+
+### Erkenntnisse
+
+- **Ringe stehen meist nahe der Obergrenze.** Mittleres x über die Zeit: Rot 0,63,
+  die übrigen Grund-Ringe 0,8–0,9. Spät im Spiel werden die Ringe nach einer Ascension
+  in derselben Sekunde wieder bis zur Obergrenze gekauft. Dann wirkt die Kurve vor
+  allem als fester Faktor an der Obergrenze (Rot ×0,59 … Weiß ×3,2); die Form selbst
+  sieht man in der frühen Phase und nach jeder Ascension.
+- **Urknall-Ringe** stehen praktisch immer an der Obergrenze (mittleres x 0,94–1,0)
+  und liefern kaum Runden (zusammen unter 1 %); ihr Wert liegt im Mult-Zuwachs. Ihre
+  Formen sind daher fast nur zu sehen, ändern die Balance aber nicht messbar (auch
+  nicht Quasar ×4,4 an der Obergrenze). Wer sie spürbar machen will, müsste x anders
+  wählen (z. B. Zeit im Prestige-Lauf); das wäre eine eigene Entscheidung.
+- CPU: früher Stand 0,30 → 0,35 %, Spielstand nach 8 Urknalls 0,60 → 0,65 % (im Rauschen).
+
+Referenzkurve neu erzeugt: erstes Prestige 4:08, erste Beförderung 12:56, erste
+Unendlichkeit 3:16, Grenzbruch 6:44, erster Urknall 8:38.
 
 ## Offene Ideen
 
