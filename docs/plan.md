@@ -113,6 +113,10 @@ spürbar schneller und bekommt neue Werkzeuge.
 - **Auto-Upgrade** (2026-12-08): UP-Upgrade nach dem Grenzbruch (5000 UP), bleibt beim
   Urknall. Kauft wie der Referenz-Bot: Upgrades in Listen-Reihenfolge, dann wiederholbare
   (günstigstes zuerst). Der Bot kaufte das ohnehin selbst, die Balance bleibt.
+- **Ringe flackern nicht** (2026-12-08): Spät löst Prestige alle 1–5 s aus und setzt die
+  Ringe zurück. Statt „Ewiger Kreise“ (Spielregel) nur die Anzeige: bis `RING_HALT` (10 s)
+  nach dem Zurücksetzen zeigt jede Zeile den weiteren Stand aus „vorher“ und „jetzt“
+  (Ascensions, dann Level), Ringe von vorher bleiben in der Liste.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

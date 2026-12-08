@@ -40,6 +40,7 @@ CONFIRM_SECONDS = 3
 TOP = 5  # erste Zeile des Inhaltsbereichs
 MAIN_W = 120  # Breite der Ansichten; was rechts übrig ist, bekommt das Diagramm
 SIDE_MIN = 40  # so breit muss das Diagramm rechts mindestens werden
+RING_HALT = 10.0  # s: so lange nach einem Zurücksetzen zeigt „Ringe“ höchstens den Stand davor (gegen Flackern)
 
 # Skala Grau → Lila für den Einfluss der Teile der Formel (256 Farben, Ersatz bei 8)
 LILA = [(244, curses.COLOR_WHITE), (103, curses.COLOR_WHITE), (140, curses.COLOR_MAGENTA),
@@ -138,6 +139,10 @@ class App:
         self._hilfe_cache: tuple = ((), [])  # (Schlüssel, Zeilen): nicht jedes Bild neu umbrechen
         self.clip = 0  # rechter Rand der Ansicht, 0 = Fensterbreite
         self._diagramm_cache: tuple = ((), [])  # (Schlüssel, Zeichenbefehle): nicht jedes Bild neu plotten
+        # Ringe-Ansicht: Werte des letzten Bilds, des Stands vor dem letzten Zurücksetzen, Laufzeit
+        self._ring_letzt: tuple = ({}, 0.0)
+        self._ring_halt: tuple = ({}, 0.0)
+        self._ring_lauf = 0.0
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -1058,7 +1063,8 @@ class App:
         )
         self.put(y, 1, head, dim)
         y += 1
-        frei = g.unlocked_rings()
+        werte = self._ring_werte(g.unlocked_rings(), mods)
+        frei = [g.rings[i] for i in sorted(werte)]
         # Zeile für den nächsten gesperrten Ring (oder die Sperre durch eine Herausforderung)
         hinweis = ""
         n = len(frei)
@@ -1079,19 +1085,37 @@ class App:
             x = self.cursor(y, sel)
             taste = (r.index + 1) % 10 if r.index < 10 else " "
             x = self.put(y, x, f"{taste} {r.name:<8}", col | curses.A_BOLD if sel else col)
-            x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
-            speed = g.ring_speed(r, mods)
-            x = self.put(y, x, self.bar(r, speed, bar_w), col)
-            x = self.put(y, x, f" {fmt(speed)} {fmt(g.ring_mult(r))} {fmt(g.ring_gain(r, mods))}")
-            x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
-            if r.at_cap:
+            level, cap, asc, speed, mult, gain, sterne, naechst, voll, cost, afford = werte[r.index]
+            x = self.put(y, x, f" {level:>4}/{cap:<4} {asc:>3} ")
+            x = self.put(y, x, self.bar(r, g.ring_speed(r, mods), bar_w), col)
+            x = self.put(y, x, f" {fmt(speed)} {fmt(mult)} {fmt(gain)}")
+            x = self.put(y, x, f" {sterne:>3} {naechst:>7} ", self.color("warn") if sterne else dim)
+            if voll:
                 self.put(y, x, f"{'[a] ASCEND':<{nw}}", self.color("warn") | curses.A_BOLD)
             else:
-                afford = g.score >= r.cost
-                self.put(y, x, fmt(r.cost), self.color("ok") if afford else dim)
+                self.put(y, x, fmt(cost), self.color("ok") if afford else dim)
             y += 1
         if hinweis and y < bottom:
             self.put(y, 2, hinweis, dim)
+
+    def _ring_werte(self, frei, mods) -> dict:
+        """Zahlen je Ring für die Ansicht. Kurz nach einem Zurücksetzen (Prestige fast jede Sekunde)
+        der Stand davor, damit die Zeilen nicht flackern; das Spiel selbst ändert sich nicht."""
+        g = self.game
+        jetzt = time.monotonic()
+        werte = {r.index: (r.level, r.cap, r.asc, g.ring_speed(r, mods), g.ring_mult(r), g.ring_gain(r, mods),
+                           r.milestones, r.next_milestone, r.at_cap, r.cost, g.score >= r.cost) for r in frei}
+        letzt, letzt_t = self._ring_letzt
+        if g.run_time < self._ring_lauf and jetzt - letzt_t < 1.0:   # seit dem letzten Bild zurückgesetzt
+            self._ring_halt = (letzt, jetzt)
+        self._ring_lauf, self._ring_letzt = g.run_time, (werte, jetzt)
+        halt, halt_t = self._ring_halt
+        if g.run_time < RING_HALT and jetzt - halt_t < RING_HALT + 1:
+            # je Ring der weitere Stand (Ascensions, dann Level); Ringe von vorher bleiben in der Liste
+            for i, h in halt.items():
+                if i not in werte or (h[2], h[0]) > (werte[i][2], werte[i][0]):
+                    werte[i] = h
+        return werte
 
     def draw_befoerderung(self, y: int, bottom: int) -> None:
         g = self.game

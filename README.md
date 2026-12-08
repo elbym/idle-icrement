@@ -80,7 +80,10 @@ In den einzelnen Ansichten:
 ## Spielprinzip
 
 - **Ringe:** Es gibt 10 Ringe von Rot bis Weiß. Jedes gekaufte Level macht einen
-  Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
+  Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet. Setzt ein
+  Prestige die Ringe zurück, zeigt die Ansicht bis zu 10 s lang den höheren Stand von vorher
+  (sonst flackert sie, wenn Prestige fast jede Sekunde auslöst); das Spiel selbst rechnet
+  mit den echten Werten.
   Mit den Urknalls kommen nacheinander 6 **Urknall-Ringe** dazu (mit `↑↓` und `Enter`
   kaufen). Jeder braucht eine Mindestzahl Urknalls und den vorigen Ring auf Level 10.
   Sie sind teurer, haben aber einen eigenen Faktor auf ihren Mult-Zuwachs:
