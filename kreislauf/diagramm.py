@@ -101,3 +101,30 @@ def log_ticks(v0: float, v1: float, min_ticks: int = 3) -> list[float]:
         if len(ticks) >= min_ticks:
             break
     return ticks
+
+
+# --- Fortschrittsbalken aus Blockelementen (U+2580–U+259F) -------------------
+BLOCK_VOLL = "█"
+BLOCK_LEER = "░"
+_ACHTEL = " ▏▎▍▌▋▊▉"   # Index = Achtel des Feldes; 0 kommt nicht vor (dann ░)
+# Voller Balken: ein Zeichen wandert als Lücke durch.
+# (ab Runden/s, Zeichen, Felder pro Sekunde), schnellste Stufe zuerst
+LAUF_STUFEN = ((1e100, "▚", 4.0), (1e20, "▞", 3.0), (1e6, "░", 2.0), (0.0, "▒", 1.0))
+
+
+def balken(progress: float, speed: float, width: int, fps: float, t: float) -> str:
+    """Balken mit genau ``width`` + 2 Zeichen.
+
+    Schafft ein Ring mehr als eine Runde pro Bild, sieht man den Fortschritt
+    nicht mehr; dann ist der Balken voll und ein Lauf-Zeichen zeigt je nach
+    Runden/s in Stufe und Tempo die Aktivität (``t`` = Uhrzeit in Sekunden).
+    """
+    if speed / fps >= 1.0:
+        zeichen, tempo = next((z, v) for ab, z, v in LAUF_STUFEN if speed >= ab)
+        pos = int(t * tempo) % width
+        return "[" + BLOCK_VOLL * pos + zeichen + BLOCK_VOLL * (width - pos - 1) + "]"
+    voll, rest = divmod(int(min(max(progress, 0.0), 1.0) * width * 8), 8)
+    if voll >= width:
+        return "[" + BLOCK_VOLL * width + "]"
+    teil = _ACHTEL[rest] if rest else BLOCK_LEER
+    return "[" + BLOCK_VOLL * voll + teil + BLOCK_LEER * (width - voll - 1) + "]"

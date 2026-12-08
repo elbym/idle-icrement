@@ -11,7 +11,7 @@ import curses
 import time
 
 from .chronik import EVENTS, plain_lead, reference
-from .diagramm import interpolate, log_scale, log_series, log_ticks, plot
+from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
     PRESTIGE_MIN,
     PROMOTION_MIN,
@@ -997,12 +997,7 @@ class App:
             y += 1
 
     def bar(self, progress: float, speed: float, width: int) -> str:
-        # Bei mehr als einer Runde pro Bild ist der Fortschritt nicht sichtbar
-        if speed * (1.0 / self.fps) >= 1.0:
-            return "[" + "≡" * width + "]"
-        filled = int(progress * width)
-        return "[" + "█" * filled + "░" * (width - filled) + "]"
-
+        return balken(progress, speed, width, self.fps, time.monotonic())
 
 def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
     def _main(stdscr):

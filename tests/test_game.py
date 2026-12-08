@@ -572,6 +572,22 @@ class ChronikTest(unittest.TestCase):
         self.assertEqual(log_ticks(450, 520), [500])                   # notfalls weniger
 
 
+class BalkenTest(unittest.TestCase):
+    def test_breite_und_lauf(self):
+        from kreislauf.diagramm import balken
+        for p in (0.0, 0.01, 0.3, 0.999, 1.0):
+            b = balken(p, 0.5, 10, 4, 0.0)
+            self.assertEqual(len(b), 12)
+            self.assertTrue(all(0x2580 <= ord(c) <= 0x259F for c in b[1:-1]), b)
+        self.assertEqual(balken(0.5, 0.5, 4, 4, 0.0), "[██░░]")
+        self.assertEqual(balken(0.5625, 0.5, 4, 4, 0.0), "[██▎░]")
+        # voll: Lauf-Zeichen wandert mit der Zeit, schnellere Stufe = anderes Zeichen
+        self.assertEqual(balken(0.0, 10, 4, 4, 0.0), "[▒███]")
+        self.assertEqual(balken(0.0, 10, 4, 4, 2.0), "[██▒█]")
+        self.assertEqual(balken(0.0, 1e30, 4, 4, 1.0), "[███▞]")
+        self.assertEqual(len(balken(0.0, 1e250, 20, 4, 123.4)), 22)
+
+
 class UrknallTest(unittest.TestCase):
     def ready(self, **kw):
         from kreislauf.urknall import URKNALL_MIN

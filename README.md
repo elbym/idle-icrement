@@ -79,6 +79,16 @@ In den einzelnen Ansichten:
 
 - **Ringe:** Es gibt 10 Ringe von Rot bis Weiß. Jedes gekaufte Level macht einen
   Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
+- **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
+  (`█▉▊▋▌▍▎▏░`). Schafft ein Ring mehr als eine Runde pro Bild, ist der Balken voll
+  und ein Zeichen wandert als Zeichen der Aktivität hindurch:
+
+  | Runden/s | Zeichen | Tempo |
+  |---|---|---|
+  | unter 1e6 | `▒` | 1 Feld/s |
+  | ab 1e6 | `░` | 2 Felder/s |
+  | ab 1e20 | `▞` | 3 Felder/s |
+  | ab 1e100 | `▚` | 4 Felder/s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
   Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
 - **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf
