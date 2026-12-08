@@ -47,6 +47,11 @@ spürbar schneller und bekommt neue Werkzeuge.
   praktisch zu (ein echter Stand hatte 1 von 3 Plätzen belegt). Jetzt wartet sie bis
   zu `STAR_GRACE` (120 s), solange Plätze frei sind; Kopfzeile 3 zeigt „☆ Sterne frei“.
   Ein Zeitlimit statt „warten, bis belegt“, damit offline nichts stillsteht.
+- **Anteile der Formel im Verlauf** (2026-12-08, Spielstand Version 9):
+  `Game.wirkung()` misst, wie viele Stellen jeder Teil zu den Punkten/s beiträgt
+  (Kopfzeile färbt danach, Verlauf zeichnet die Anteile mit `f`). Aufgezeichnet wird
+  der Mittelwert je Minute aus einer Stichprobe pro Sekunde: Momentaufnahmen sprangen
+  im Prestige-Zyklus zwischen 8 % und 100 %, gemittelt bleiben sie in ±5 %.
 - **Auto-Urknall misst am letzten Urknall** (2026-12-08, Spielstand Version 8):
   Vorher „Funken-Gewinn ≥ Faktor × Funken insgesamt“. Die Summe wächst mit jedem
   Urknall, der Gewinn aber nur mit der 4. Potenz der Stellen: Ein echter Stand mit

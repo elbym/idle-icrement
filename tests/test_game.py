@@ -921,9 +921,35 @@ class UrknallTest(unittest.TestCase):
 class FormelTests(unittest.TestCase):
     def test_formel_zeigt_nur_freigeschaltete_teile(self):
         from kreislauf.hilfe import formel
+
+        def text(g):
+            return "".join(t for t, _ in formel(g))
         g = Game()
-        self.assertEqual(formel(g), "Punkte/s = Ringe·Runden/s")
+        self.assertEqual(text(g), "Punkte/s = Ringe·Runden/s")
+        g.gens_active = lambda: True
+        self.assertEqual(text(g), "Punkte/s = Ringe(Energie)·Runden/s")
         g.prestiges, g.p_exp = 1, D("1.03")
-        self.assertEqual(formel(g), "Punkte/s = (Ringe·Prestige)^Exp·Runden/s")
-        g.upgrades |= {"gens", "prestige_time"}
-        self.assertEqual(formel(g), "Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s")
+        self.assertEqual(text(g), "Punkte/s = (Ringe(Energie)·Prestige)^Exp·Runden/s")
+        g.upgrades |= {"prestige_time"}
+        self.assertEqual(text(g), "Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s")
+
+    def test_formel_einfluss(self):
+        from kreislauf.hilfe import formel
+        g = Game(prestiges=1, p_mult=D("1e50"), p_exp=D(2))
+        anteile = {t: a for t, a in formel(g) if a is not None}
+        self.assertEqual(anteile["Prestige"], 1.0)          # 100 von 100 Stellen
+        self.assertAlmostEqual(anteile["Exp"], 0.5, 2)       # Exponent 2 verdoppelt: 50 Stellen
+        self.assertTrue(all(0 <= a <= 1 for a in anteile.values()))
+
+    def test_wirkung_wird_aufgezeichnet_und_gespeichert(self):
+        g = Game()
+        for _ in range(130):
+            g.tick(1.0)
+        self.assertIn("Ringe", g.wirkung_verlauf)
+        self.assertEqual(len(g.wirkung_verlauf["Ringe"].values), len(g.history.values))
+        self.assertTrue(all(0 <= v <= 100 for v in g.wirkung_verlauf["Runden/s"].values))
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.wirkung_verlauf["Ringe"].values, g.wirkung_verlauf["Ringe"].values)
+        d = g.to_dict()
+        del d["wirkung_verlauf"]                     # Stand bis Version 8
+        self.assertEqual(Game.from_dict(d).wirkung_verlauf, {})

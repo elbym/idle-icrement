@@ -36,17 +36,29 @@ from .urknall import MILESTONES, URKNALL_MIN
 SEITEN = ["Regeln", "Tasten", "Meilensteine", "Abzeichen"]
 DIALOG_TASTEN = "[Tab]/[←→] Seite  [1-4] Seite wählen  [↑↓] blättern  [Esc]/[q]/[?] schließen"
 
-def formel(g: Game) -> str:
-    """Formel der Punkte/s für die Kopfzeile, nur mit den Teilen, die schon wirken."""
-    teile = ["Ringe(Energie)" if g.gens_active() else "Ringe"]
-    if g.prestiges:
-        teile.append("Prestige")
-    if g.has("prestige_time"):
-        teile.append("Zeit")
-    basis = "·".join(teile)
-    if g.exponent() != 1:
-        basis = f"({basis})^Exp" if len(teile) > 1 else f"{basis}^Exp"
-    return f"Punkte/s = {basis}·Runden/s"
+def formel(g: Game) -> list[tuple[str, float | None]]:
+    """Formel der Punkte/s für die Kopfzeile, nur mit den Teilen, die schon wirken.
+
+    Stücke (Text, Anteil): Anteil 0–1 aus ``Game.wirkung_anteile``, None für die
+    Zeichen dazwischen.
+    """
+    a = g.wirkung_anteile()
+    basis = [k for k in ("Ringe", "Prestige", "Zeit") if k in a]
+    hoch = "Exp" in a
+    klammer = hoch and len(basis) > 1
+    stuecke: list[tuple[str, float | None]] = [("Punkte/s = ", None)]
+    if klammer:
+        stuecke.append(("(", None))
+    for i, name in enumerate(basis):
+        if i:
+            stuecke.append(("·", None))
+        stuecke.append((name, a[name]))
+        if name == "Ringe" and "Energie" in a:
+            stuecke += [("(", None), ("Energie", a["Energie"]), (")", None)]
+    if hoch:
+        stuecke += [(")^" if klammer else "^", None), ("Exp", a["Exp"])]
+    stuecke += [("·", None), ("Runden/s", a["Runden/s"])]
+    return stuecke
 
 
 Zeile = tuple[str, str]   # (Stil, Text); Stil: "h" Überschrift, "ok" erreicht, "dim" gedämpft, "" normal

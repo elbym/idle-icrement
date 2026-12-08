@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import heapq
 import json
+import math
 import os
 import time
 from dataclasses import dataclass, field
@@ -66,7 +67,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 8
+SAVE_VERSION = 9
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -344,11 +345,15 @@ class Game:
     fastest_inf: float = 0.0
     events: dict[str, float] = field(default_factory=dict)   # erstes Auftreten (Spielzeit)
     history: History = field(default_factory=History)
+    wirkung_verlauf: dict[str, History] = field(default_factory=dict)  # Anteil (%) je Teil der Formel
     last_saved: float = field(default_factory=time.time)
     abzeichen: dict[str, int] = field(default_factory=dict)   # Schlüssel -> höchste Stufe, nie zurückgesetzt
     # nicht gespeichert: neu vergebene Abzeichen für eine Meldung, Zeit bis zur nächsten Prüfung
     neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
     abzeichen_timer: float = field(default=0.0, repr=False, compare=False)
+    # nicht gespeichert: Summe der Anteile seit dem letzten Verlaufswert (eine Stichprobe pro Sekunde)
+    wirkung_summe: dict = field(default_factory=dict, repr=False, compare=False)
+    wirkung_n: int = field(default=0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.apply_rules()
@@ -416,6 +421,42 @@ class Game:
         if self.star("dynamo"):
             f *= 1000
         return f
+
+    def wirkung(self) -> dict[str, float]:
+        """Stellen, die jeder wirksame Teil der Formel zu den Punkten/s beiträgt.
+
+        Punkte/s = (Ringe·Prestige·Zeit)^Exp · Runden/s, also
+        log = Exp·(log Ringe + log Prestige + log Zeit) + log Runden/s. Beim Exponenten
+        zählt, was er über ^1 hinaus bringt. Energie vervielfacht den Zuwachs jedes
+        Rings, also ungefähr jeden Ring-Mult; ihr Teil wird bei den Ringen abgezogen.
+        Reihenfolge wie in der Formel.
+        """
+        mods = self.modifiers()
+        e = float(self.exponent(mods))
+        lr = float(log10(self.mult_product()))
+        lp = float(log10(self.p_mult))
+        lz = float(log10(mods.p_mult))
+        s = self.laps_per_second(mods)
+        le = 0.0
+        if self.gens_active():
+            le = min(lr, len(self.unlocked_rings()) * float(log10(self.energy_effect())))
+        w = {"Ringe": e * (lr - le)}
+        if self.gens_active():
+            w["Energie"] = e * le
+        if self.prestiges:
+            w["Prestige"] = e * lp
+        if self.has("prestige_time"):
+            w["Zeit"] = e * lz
+        if e != 1:
+            w["Exp"] = (e - 1) * (lr + lp + lz)
+        w["Runden/s"] = math.log10(s) if s > 0 else 0.0
+        return w
+
+    def wirkung_anteile(self) -> dict[str, float]:
+        """Wirkung je Teil im Verhältnis zum stärksten Teil (0–1)."""
+        w = self.wirkung()
+        top = max(max(w.values()), 1e-9)
+        return {k: max(0.0, min(1.0, v / top)) for k, v in w.items()}
 
     def gens_active(self) -> bool:
         return self.has("gens") and self.u_challenge != "stillstand"
@@ -550,12 +591,34 @@ class Game:
         self.inf_time += dt
         self.urknall_time += dt
         if self.total_time >= self.history.next_time():
+            self.zeichne_wirkung_auf()
             self.history.record(self.total_time, self.progress())
         self.automate()
         self.abzeichen_timer += dt
-        if self.abzeichen_timer >= 1.0:  # Abzeichen höchstens einmal pro Sekunde prüfen
+        if self.abzeichen_timer >= 1.0:  # Abzeichen und Anteile höchstens einmal pro Sekunde
             self.abzeichen_timer = 0.0
             self.pruefe_abzeichen()
+            for name, anteil in self.wirkung_anteile().items():
+                self.wirkung_summe[name] = self.wirkung_summe.get(name, 0.0) + anteil
+            self.wirkung_n += 1
+
+    def wirkung_mittel(self) -> dict[str, float]:
+        """Mittlere Anteile seit dem letzten Verlaufswert (ohne Stichprobe: die jetzigen)."""
+        if not self.wirkung_n:
+            return self.wirkung_anteile()
+        return {k: v / self.wirkung_n for k, v in self.wirkung_summe.items()}
+
+    def zeichne_wirkung_auf(self) -> None:
+        """Mittlere Anteile seit dem letzten Verlaufswert aufzeichnen, im Takt des Fortschritts.
+
+        Mittelwert statt Momentaufnahme: Innerhalb eines Prestige-Zyklus springen die
+        Anteile stark (direkt danach sind die Ring-Mults klein).
+        """
+        for name, anteil in self.wirkung_mittel().items():
+            # neue Teile beginnen am selben Zeitpunkt wie der nächste Fortschrittswert
+            h = self.wirkung_verlauf.setdefault(name, History(start=self.history.next_time(), step=self.history.step))
+            h.record(self.total_time, anteil * 100)
+        self.wirkung_summe, self.wirkung_n = {}, 0
 
     # --- Abzeichen ---------------------------------------------------------------
     def pruefe_abzeichen(self) -> None:
@@ -1089,6 +1152,7 @@ class Game:
             "fastest_inf": self.fastest_inf,
             "events": self.events,
             "history": self.history.to_dict(),
+            "wirkung_verlauf": {k: h.to_dict() for k, h in self.wirkung_verlauf.items()},
             "last_saved": self.last_saved,
             "abzeichen": dict(self.abzeichen),
         }
@@ -1152,6 +1216,7 @@ class Game:
             fastest_inf=float(d.get("fastest_inf", 0.0)),
             events={k: float(v) for k, v in d.get("events", {}).items()},
             history=History.from_dict(d.get("history"), total_time),
+            wirkung_verlauf={k: History.from_dict(v, total_time) for k, v in d.get("wirkung_verlauf", {}).items()},
             last_saved=float(d["last_saved"]),
             # vor Version 7 leer: Die erste Prüfung vergibt dann alles, was der Stand schon erfüllt
             abzeichen={k: min(int(v), ABZEICHEN_BY_KEY[k].stufen)

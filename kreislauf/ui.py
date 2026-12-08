@@ -33,6 +33,10 @@ TOP = 5  # erste Zeile des Inhaltsbereichs
 MAIN_W = 120  # Breite der Ansichten; was rechts übrig ist, bekommt das Diagramm
 SIDE_MIN = 40  # so breit muss das Diagramm rechts mindestens werden
 
+# Skala Grau → Lila für den Einfluss der Teile der Formel (256 Farben, Ersatz bei 8)
+LILA = [(244, curses.COLOR_WHITE), (103, curses.COLOR_WHITE), (140, curses.COLOR_MAGENTA),
+        (135, curses.COLOR_MAGENTA), (129, curses.COLOR_MAGENTA)]
+
 # Farbe -> (256-Farben-Code, Ersatz bei 8 Farben)
 COLORS = {
     "red": (196, curses.COLOR_RED),
@@ -58,7 +62,7 @@ VIEWS = [
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
     ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
-    ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)"),
+    ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
 ]
@@ -76,6 +80,9 @@ INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
 # Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
 WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
 SIDE_WINDOW = 2  # Diagramm rechts neben den Ansichten: letzte Stunde
+# Linienfarben der Teile der Formel im Verlauf (Reihenfolge wie in der Formel)
+FORMEL_FARBEN = {"Ringe": "orange", "Energie": "yellow", "Prestige": "green", "Zeit": "cyan",
+                 "Exp": "purple", "Runden/s": "blue"}
 EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G", "urknall": "U"}
 
 # key, Name, zugehöriges Upgrade
@@ -103,6 +110,8 @@ class App:
         self.confirm_until = 0.0
         self.pairs: dict[str, int] = {}
         self.window = 0  # Index in WINDOWS
+        self.formel_diagramm = False  # Verlauf: Anteile der Formel statt Fortschritt
+        self._formel_cache: tuple = (-1, [])  # (Sekunde, Stücke der Formel in der Kopfzeile)
         self.beste_gewinne: dict = {}  # bester UP-/Funken-Gewinn im laufenden Durchlauf (nur Anzeige)
         self.hilfe: int | None = None  # offene Hilfe-Seite, None = zu
         self.hilfe_scroll = 0
@@ -147,6 +156,20 @@ class App:
                                                    ("gold", 220, curses.COLOR_YELLOW)), start=base + 3):
                 curses.init_pair(j, c256 if many else c8, bg)
                 self.pairs[name] = curses.color_pair(j)
+            # Einfluss in der Formel: Grau → Lila
+            for k, (c256, c8) in enumerate(LILA):
+                curses.init_pair(base + 6 + k, c256 if many else c8, bg)
+                self.pairs[f"lila{k}"] = curses.color_pair(base + 6 + k)
+
+    def lila(self, anteil: float) -> int:
+        """Farbe auf der Skala Grau → Lila, je größer der Anteil (0–1), desto kräftiger."""
+        stufe = round(anteil * (len(LILA) - 1))
+        attr = self.color(f"lila{stufe}")
+        if stufe == 0:
+            attr |= curses.A_DIM
+        if stufe == len(LILA) - 1:
+            attr |= curses.A_BOLD
+        return attr
 
     def color(self, name: str) -> int:
         return self.pairs.get(name, 0)
@@ -641,9 +664,13 @@ class App:
         x_score = max(18, w - len(score) - 2)
         self.put(0, x_score, score, bold)
         x = 17
-        formel = hilfe.formel(g)
-        if x + len(formel) + 2 <= x_score:
-            x = self.put(0, x, formel, dim) + 3
+        if self._formel_cache[0] != int(g.total_time):  # Anteile höchstens einmal pro Sekunde rechnen
+            self._formel_cache = (int(g.total_time), hilfe.formel(g))
+        formel = self._formel_cache[1]
+        if x + sum(len(t) for t, _ in formel) + 2 <= x_score:
+            for text, anteil in formel:
+                x = self.put(0, x, text, dim if anteil is None else self.lila(anteil))
+            x += 3
         lead = self.shadow_lead()
         schatten = f"Schatten: {plain_lead(lead):<22}"
         if lead is not False and x + len(schatten) + 2 <= x_score:
@@ -800,6 +827,8 @@ class App:
         if key in (ord("z"), ord("Z")):
             self.window = (self.window + 1) % len(WINDOWS)
             self.flash(f"Zeitraum: {WINDOWS[self.window][0]}")
+        elif key in (ord("f"), ord("F")):
+            self.formel_diagramm = not self.formel_diagramm
 
     def _ref(self):
         """Referenz für den Schatten oder None."""
@@ -815,15 +844,23 @@ class App:
         dim = curses.A_DIM
         ref = self._ref()
         # Legende
-        x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
-        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {WINDOWS[self.window][0]}", dim)
-        x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
-        if ref:
-            self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
+        if self.formel_diagramm:
+            x = self.put(y, 1, "Anteile der Formel", curses.A_BOLD)
+            self.put(y, x, f" = Stellen je Teil in % des stärksten Teils, Mittel je Minute   Zeitraum: {WINDOWS[self.window][0]}", dim)
+            x = 1
+            for name in FORMEL_FARBEN:
+                if name in self.game.wirkung_verlauf:
+                    x = self.put(y + 1, x, f"⣿ {name}", self.color(FORMEL_FARBEN[name]) | curses.A_BOLD) + 3
+        else:
+            x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
+            x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {WINDOWS[self.window][0]}", dim)
+            x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
+            if ref:
+                self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
         # Rechte Spalte mit Wendepunkten, wenn Platz ist
         side = 46 if ref and w >= 110 else 0
         width = w - side - 3
-        self.draw_diagramm(y + 3, 0, width, bottom, self.window)
+        self.draw_diagramm(y + 3, 0, width, bottom, self.window, self.formel_diagramm)
         if side:
             self.draw_turning_points(y + 3, width + 3, ref)
 
@@ -836,24 +873,23 @@ class App:
         self.put(TOP, x2 + 2, f"({WINDOWS[SIDE_WINDOW][0]})", curses.A_DIM)
         self.draw_diagramm(TOP + 2, x, width, bottom, SIDE_WINDOW)
 
-    def draw_diagramm(self, top: int, x: int, width: int, bottom: int, window: int) -> None:
-        """Fortschritt mit Achsen und Ereignis-Marken ab Spalte x, width breit, bis vor Zeile bottom."""
+    def draw_diagramm(self, top: int, x: int, width: int, bottom: int, window: int, formel: bool = False) -> None:
+        """Fortschritt (oder Anteile der Formel) mit Achsen und Ereignis-Marken ab Spalte x, width breit, bis vor Zeile bottom."""
         g = self.game
         # ponytail: höchstens alle 5 s Spielzeit neu rechnen; eine Spalte ist ohnehin Minuten breit
-        key = (top, x, width, bottom, window, g.has("schatten"), int(g.total_time // 5), len(g.events))
+        key = (top, x, width, bottom, window, formel, g.has("schatten"), int(g.total_time // 5), len(g.events))
         if self._diagramm_cache[0] != key:
-            self._diagramm_cache = (key, self._diagramm_ops(top, x, width, bottom, window))
+            self._diagramm_cache = (key, self._diagramm_ops(top, x, width, bottom, window, formel))
         for args in self._diagramm_cache[1]:
             self.put(*args)
 
-    def _diagramm_ops(self, top: int, x: int, width: int, bottom: int, window: int) -> list[tuple]:
+    def _diagramm_ops(self, top: int, x: int, width: int, bottom: int, window: int, formel: bool) -> list[tuple]:
         """Zeichenbefehle (y, x, Text, Attribut) für draw_diagramm."""
         g = self.game
         ops = []
         dim = curses.A_DIM
         now = g.total_time
-        mine_pts = g.history.points() + [(now, g.progress())]
-        ref = self._ref()
+        ref = None if formel else self._ref()
 
         # Zeitraum: bei "alles" etwas Platz rechts, damit der Schatten vorausläuft
         span = WINDOWS[window][1]
@@ -861,41 +897,50 @@ class App:
             t0, t1 = max(0.0, now - span), max(now, span)
         else:
             t0, t1 = 0.0, max(600.0, now * (1.15 if ref else 1.0))
-        series = []
-        if ref:
-            series.append(lambda t: ref.value_at(t) if t <= ref.duration else None)
-        series.append(interpolate(mine_pts))
-        visible = [v for t, v in mine_pts if t >= t0]
-        if ref:
-            visible += [ref.value_at(t0), ref.value_at(min(t1, ref.duration))]
-        # Logarithmische y-Achse: frühe und späte Phase sind gleich gut lesbar
-        v0 = min(visible) if span else 0.0
-        v1 = max(visible)
-        l0 = log_scale(v0)
-        l1 = log_scale(v1) + 0.03 * (log_scale(v1) - l0) + 1e-9
-        series = [log_series(f) for f in series]
+        if formel:
+            # Anteile in %, lineare Achse; jeder Teil eine eigene Linie (nur fertige Minutenmittel)
+            names = [n for n in FORMEL_FARBEN if n in g.wirkung_verlauf]
+            series = [interpolate(g.wirkung_verlauf[n].points()) for n in names]
+            attrs = [self.color(FORMEL_FARBEN[n]) | curses.A_BOLD for n in names]
+            l0, l1 = 0.0, 103.0
+            ticks = [(f"{v:>5} % ┤", v) for v in (0, 25, 50, 75, 100)]
+        else:
+            mine_pts = g.history.points() + [(now, g.progress())]
+            series = []
+            if ref:
+                series.append(lambda t: ref.value_at(t) if t <= ref.duration else None)
+            series.append(interpolate(mine_pts))
+            visible = [v for t, v in mine_pts if t >= t0]
+            if ref:
+                visible += [ref.value_at(t0), ref.value_at(min(t1, ref.duration))]
+            # Logarithmische y-Achse: frühe und späte Phase sind gleich gut lesbar
+            v0 = min(visible) if span else 0.0
+            v1 = max(visible)
+            l0 = log_scale(v0)
+            l1 = log_scale(v1) + 0.03 * (log_scale(v1) - l0) + 1e-9
+            series = [log_series(f) for f in series]
+            attrs = [dim] * (len(series) - 1) + [self.color("ok") | curses.A_BOLD]
+            ticks = [(f"{v:>7.0f} ┤", log_scale(v)) for v in log_ticks(v0, v1)]
 
         left = x + 9
         cw = max(10, width - 9)
         ch = max(3, bottom - top - 3)
         rows = plot(series, cw, ch, t0, t1, l0, l1)
-        mine_idx = len(series) - 1
-        mine_attr = self.color("ok") | curses.A_BOLD
         for r, row in enumerate(rows):
             c = 0
             for owner, run in groupby(row, key=lambda cell: cell[1]):
                 text = "".join(char for char, _ in run)
                 if owner >= 0:
-                    ops.append((top + r, left + c, text, mine_attr if owner == mine_idx else dim))
+                    ops.append((top + r, left + c, text, attrs[owner]))
                 c += len(text)
         # Achsen
         used = set()
-        for val in log_ticks(v0, v1):
-            r = round((1 - (log_scale(val) - l0) / (l1 - l0)) * (ch - 1))
+        for label, pos in ticks:
+            r = round((1 - (pos - l0) / (l1 - l0)) * (ch - 1))
             if 0 <= r < ch and not used & {r - 1, r, r + 1}:  # Beschriftungen nicht aneinanderkleben
                 used.add(r)
-                ops.append((top + r, x, f"{val:>7.0f} ┤", dim))
-        if not used & {0, 1}:  # oberen Rand mit dem Höchstwert beschriften
+                ops.append((top + r, x, label, dim))
+        if not formel and not used & {0, 1}:  # oberen Rand mit dem Höchstwert beschriften
             ops.append((top, x, f"{v1:>7.0f} ┤", dim))
         ops.append((top + ch, left - 1, "└" + "─" * cw, dim))
         for frac, align in ((0.0, "<"), (0.5, "^"), (1.0, ">")):

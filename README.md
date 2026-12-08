@@ -71,7 +71,7 @@ In den einzelnen Ansichten:
 | Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen |
 | Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
-| Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) |
+| Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) · `f` Fortschritt / Anteile der Formel |
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
 | Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
 | Automatik | `1`–`6` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
@@ -95,7 +95,10 @@ In den einzelnen Ansichten:
   | ab 1e100 | `░` | `▒` | 90 s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
   Die Kopfzeile zeigt die Formel der Punkte/s mit den Teilen, die gerade wirken, z. B.
-  `Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s`. Ist die Zeile zu schmal
+  `Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s`. Je mehr Stellen ein Teil zu
+  den Punkten/s beiträgt, desto kräftiger ist er gefärbt (Grau → Lila, der stärkste Teil
+  fett). Beim Exponenten zählen die Stellen, die er über ^1 hinaus bringt; bei der Energie
+  geschätzt, wie stark sie die Ring-Mults vervielfacht. Ist die Zeile zu schmal
   für Formel und Schatten-Vorsprung, entfällt der Vorsprung (er steht auch im Verlauf).
   Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
 - **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf
@@ -164,6 +167,10 @@ In den einzelnen Ansichten:
   auch vor dem Kauf.
   Ist das Terminal mindestens 161 Spalten breit, steht das Diagramm in allen anderen
   Ansichten zusätzlich rechts daneben, dort immer für die letzte Stunde.
+  Mit `f` zeigt „Verlauf“ statt des Fortschritts die **Anteile der Formel**: je Teil
+  (Ringe, Energie, Prestige, Zeit, Exp, Runden/s) eine Linie mit seinem Anteil in % des
+  stärksten Teils, gemittelt über jede Minute (eine Stichprobe pro Sekunde). Aufgezeichnet
+  wird ab Spielstand-Version 9.
 
   Der **Fortschritt** ist ein einziger Wert, der nur steigt:
   `Stellen des Punkte-Rekords + 50 × Stellen der verdienten UP + 500 × Stellen der verdienten Funken`.

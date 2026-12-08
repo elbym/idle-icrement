@@ -66,6 +66,10 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
   das Ergebnis fast unabhängig von der Bildrate. Danach ruft `tick` `automate()`.
 - `catch_up()` (Offline) läuft in höchstens 2000 Schritten über höchstens 24 h.
 - `buy_all()` nutzt einen Heap (wichtig für die CPU-Last bei voller Automatik).
+- `wirkung()` zerlegt log10(Punkte/s) in die Teile der Formel (Kopfzeile, Verlauf
+  mit `f`). Neue Boni, die einen eigenen Teil der Formel bilden, dort ergänzen. Der
+  Verlauf (`wirkung_verlauf`) speichert Minutenmittel, abgetastet in `tick` einmal
+  pro Sekunde.
 - Abzeichen: `tick` ruft höchstens einmal pro Sekunde `pruefe_abzeichen()`; Stufen
   steigen nur (`vergib_abzeichen`), kein `_reset_*` fasst `abzeichen` an. Neue
   Abzeichen landen in `neue_abzeichen` (nicht gespeichert), die UI meldet sie.
@@ -88,7 +92,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 8), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 9), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die
