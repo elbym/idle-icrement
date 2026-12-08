@@ -73,8 +73,9 @@ In den einzelnen Ansichten:
 | Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
 | Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) · `f` Fortschritt / Anteile der Formel |
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
+| Schmiede | `Enter` Schmiede bauen (Funken), Ring veredeln oder zweite Stufe kaufen (Asche) |
 | Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
-| Automatik | `1`–`6` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
+| Automatik | `1`–`7` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
 ## Spielprinzip
 
@@ -253,7 +254,27 @@ In den einzelnen Ansichten:
   | Grenzgänger | 15 | Grenzbruch-Bonus ^3 → ^3,5 |
   | Urfeuer | 25 | Mult-Zuwachs × (1 + Funken insgesamt) |
   | Sternenstaub II | 50 | +1 Konstellations-Platz |
+  | Blasebalg | 10 | Auto-Schmiede (braucht Uhrwerk) |
   | Kartenspiel | 1 | schaltet den Roguelike-Lauf frei |
+
+  **Sternenschmiede** (Ansicht „Schmiede“, nach dem ersten Urknall): Schmieden kosten
+  Funken (5 · 2^n · 1,1^(n(n−1)/2) für die (n+1)-te) und bleiben über den Urknall. Jede
+  Schmiede macht **Asche**: 0,1 × (Stellen des besten Punktestands im laufenden
+  Urknall-Durchlauf / 1000)² pro Sekunde. Mit Asche kauft man, dauerhaft:
+  - **Veredeln** je Ring: Ring-Mult hoch (1 + 0,1 × Stufe). Kosten 50 · 1,5^Ring · 3^Stufe.
+  - **Zweite Stufen** von Upgrades, die wirken, solange das Upgrade gekauft ist:
+
+    | Stufe | Wirkung | Asche |
+    |---|---|---|
+    | Exponent I+ | +0,03 statt +0,01 auf den Exponenten | 200 |
+    | Geduld+ | Hochzahl 0,1 statt 0,05 je Verdopplung der Laufzeit | 500 |
+    | Erfahrung zählt+ | (1 + Unendlichkeiten)^0,6 statt ^0,3 | 1000 |
+    | Exponent II+ | +0,06 statt +0,02 auf den Exponenten | 2000 |
+    | Aufwind+ | +6 statt +2 Aufstiegskraft | 3000 |
+    | Doppelte Punkte+ | UP ×10 statt ×2 | 5000 |
+
+  Die Auto-Schmiede (Knoten Blasebalg) baut Schmieden erst, wenn alle Funken-Knoten
+  gekauft sind, und kauft mit Asche immer das Günstigste.
 
   **Roguelike-Lauf** (Reiter „Roguelike“, nach dem Knoten „Kartenspiel“): ein eigener
   Spielstand (`save-roguelike.json` neben dem normalen) von null an, mit Bonus-, Malus-

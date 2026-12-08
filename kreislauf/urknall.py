@@ -69,6 +69,7 @@ NODES = [
     Node("grenzgaenger", "Grenzgänger", "Grenzbruch-Bonus ^3 → ^3,5", D(15), ("tiefenzeit",)),
     Node("urfeuer", "Urfeuer", "Mult-Zuwachs × (1 + Funken insgesamt)", D(25), ("tiefenzeit", "kernkraft")),
     Node("sternenstaub2", "Sternenstaub II", "+1 Konstellations-Platz", D(50), ("sternenstaub", "urfeuer")),
+    Node("blasebalg", "Blasebalg", "Auto-Schmiede (in der Automatik-Ansicht)", D(10), ("uhrwerk",)),
     Node("kartenspiel", "Kartenspiel", "schaltet den Roguelike-Lauf frei (eigener Spielstand, Reiter „Roguelike“)", D(1)),
 ]
 NODE_BY_KEY = {n.key: n for n in NODES}
@@ -110,3 +111,41 @@ U_CHALLENGES = [
     UChallenge("gedaechtnislos", "Gedächtnislos", "Beförderungs-Boni wirken nicht", "+5 Level auf jeden Beförderungs-Bonus"),
 ]
 U_CHALLENGE_BY_KEY = {c.key: c for c in U_CHALLENGES}
+
+
+# --- Sternenschmiede (Ansicht „Schmiede“) ---------------------------------------
+# Schmieden kosten Funken und bleiben über den Urknall. Jede erzeugt Asche:
+#   Asche/s = Schmieden · ASCHE_RATE · (Stellen des Urknall-Rekords / 1000)^ASCHE_POWER
+# Der Urknall-Rekord sind die besten Punkte im laufenden Urknall-Durchlauf.
+SCHMIEDE_KOSTEN = D(5)          # erste Schmiede, in Funken
+SCHMIEDE_FAKTOR = D(2)          # jede weitere ×2 …
+SCHMIEDE_AUFSCHLAG = D("1.1")   # … mit wachsendem Aufschlag (wie REBUY_GROWTH)
+ASCHE_RATE = 0.1
+ASCHE_POWER = 2.0
+
+# Veredeln: Ring-Mult^(1 + VEREDEL_STUFE · Stufe). Kosten in Asche:
+#   VEREDEL_KOSTEN · VEREDEL_RING^Ring · VEREDEL_FAKTOR^Stufe
+VEREDEL_STUFE = 0.1
+VEREDEL_KOSTEN = D(50)
+VEREDEL_RING = D("1.5")
+VEREDEL_FAKTOR = D(3)
+
+
+@dataclass(frozen=True)
+class Stufe:
+    """Zweite Stufe eines Unendlichkeits-Upgrades: dauerhaft, wirkt, solange das Upgrade gekauft ist."""
+    key: str      # Schlüssel des Upgrades
+    name: str
+    desc: str
+    cost: D       # Asche
+
+
+STUFEN = [
+    Stufe("exp1", "Exponent I+", "+0,03 statt +0,01 auf den Exponenten", D(200)),
+    Stufe("prestige_time", "Geduld+", "Hochzahl 0,1 statt 0,05 je Verdopplung der Laufzeit", D(500)),
+    Stufe("inf_speed", "Erfahrung zählt+", "Runden/s × (1 + Unendlichkeiten)^0,6 statt ^0,3", D(1000)),
+    Stufe("exp2", "Exponent II+", "+0,06 statt +0,02 auf den Exponenten", D(2000)),
+    Stufe("asc_plus", "Aufwind+", "+6 statt +2 Aufstiegskraft", D(3000)),
+    Stufe("up_mult", "Doppelte Punkte+", "UP ×10 statt ×2", D(5000)),
+]
+STUFE_BY_KEY = {s.key: s for s in STUFEN}

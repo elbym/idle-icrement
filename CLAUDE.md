@@ -35,7 +35,7 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 |---|---|
 | `kreislauf/game.py` | gesamte Spiellogik ohne Oberfläche: `Game`-Dataclass, Ringe, Prestige, Beförderung, Unendlichkeit, Grenzbruch, Urknall, Automatik, Speichern/Laden |
 | `kreislauf/infinity.py` | Daten der Unendlichkeits-Ebene: Upgrades, Generatoren, Herausforderungen, wiederholbare Upgrades |
-| `kreislauf/urknall.py` | Daten der Urknall-Ebene: Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen, Konstanten |
+| `kreislauf/urknall.py` | Daten der Urknall-Ebene: Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen, Sternenschmiede (Asche, Veredeln, zweite Stufen), Konstanten |
 | `kreislauf/numbers.py` | `Decimal`-Kontext (prec 30, Emax 1e15) und **alle** Zahlenformate |
 | `kreislauf/chronik.py` | Fortschrittswert, Verlauf (`History`), Referenz (`Reference`), Vorsprung zum Schatten |
 | `kreislauf/diagramm.py` | Braille-Liniendiagramm und logarithmische Achse, ohne curses (testbar) |
@@ -93,7 +93,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 12), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 13), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die

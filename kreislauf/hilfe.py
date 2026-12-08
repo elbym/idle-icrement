@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import textwrap
 
+from . import urknall as ur
 from .abzeichen import ABZEICHEN, STUFEN, bekannt, erreicht
 from .chronik import EVENTS
 from .diagramm import BLOCK_AB, FRUEH_STUFEN, FUELL_ASC, FUELL_S_ENDE, FUELL_S_START, FUELL_SCHRITT, LAUF_STUFEN
@@ -134,6 +135,14 @@ def _regeln(g: Game) -> list[Zeile]:
                  "einem Urknall wählen. Sind Plätze frei, wartet die Auto-Unendlichkeit bis zu 2 Minuten."),
             ("", "• Urknall-Herausforderungen starten jederzeit. Nach der ersten Unendlichkeit setzt der "
                  "Start den ganzen Urknall-Durchlauf zurück (ohne Funken)."),
+            ("h", "Sternenschmiede"),
+            ("", f"• Schmieden (Ansicht Schmiede) kosten Funken, die erste {plain_simple(ur.SCHMIEDE_KOSTEN)}, jede "
+                 f"weitere etwa ×{plain_simple(ur.SCHMIEDE_FAKTOR)}. Sie bleiben über den Urknall."),
+            ("", f"• Jede Schmiede macht Asche: {str(ur.ASCHE_RATE).replace(".", ",")} × (Stellen des besten Punktestands im "
+                 f"laufenden Urknall-Durchlauf / 1000)^{ur.ASCHE_POWER:g} pro Sekunde."),
+            ("", f"• Mit Asche veredelst du Ringe (Ring-Mult hoch 1 + {str(ur.VEREDEL_STUFE).replace(".", ",")} je Stufe) und kaufst "
+                 "zweite Stufen von Upgrades mit stärkerer Wirkung. Beides bleibt für immer."),
+            ("", "• Funken-Knoten Blasebalg: Auto-Schmiede. Sie baut erst, wenn alle Funken-Knoten gekauft sind."),
         ]
     z += [
         ("h", "Allgemein"),

@@ -73,6 +73,7 @@ from .infinity import (
     UPGRADE_BY_KEY,
 )
 from .numbers import D, ONE, ZERO, floor, flog10, fpow10, log10, plain, plain_time
+from . import urknall as ur
 from .urknall import (
     BASE_SLOTS,
     GEDAECHTNIS_LEVELS,
@@ -81,16 +82,19 @@ from .urknall import (
     KEPT_UPGRADES,
     LEHRER_LEVELS,
     NODE_BY_KEY,
+    NODES,
     SPARK_BASE,
     SPARK_POWER,
     STAR_BY_KEY,
     STAR_GRACE,
+    STUFE_BY_KEY,
+    STUFEN,
     U_CHALLENGE_BY_KEY,
     URKNALL_LOG,
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 12
+SAVE_VERSION = 13
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -338,6 +342,7 @@ def default_auto() -> dict:
         "infinity_factor": 1.0,    # nach Grenzbruch: erst wenn UP-Gewinn ≥ Faktor × aktuelle UP
         "urknall": True,
         "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken des letzten Urknalls
+        "schmiede": True,
     }
 
 
@@ -376,6 +381,12 @@ class Game:
     u_challenges_done: set[str] = field(default_factory=set)
     urknall_infs: int = 0          # Unendlichkeiten seit dem letzten Urknall
     urknall_time: float = 0.0      # seit dem letzten Urknall
+    urknall_rekord: D = ZERO       # beste Punkte im laufenden Urknall-Durchlauf (für die Asche)
+    # Sternenschmiede: bleibt über den Urknall
+    schmieden: int = 0
+    asche: D = ZERO
+    veredelung: list[int] = field(default_factory=lambda: [0] * len(RING_DEFS))   # Stufe je Ring
+    stufen: set[str] = field(default_factory=set)      # zweite Stufen von Upgrades (Schlüssel)
     # Statistik
     best_score: D = ZERO
     total_time: float = 0.0
@@ -526,7 +537,7 @@ class Game:
         if self.has("speed1"):
             speed *= 1.5
         if self.has("inf_speed"):
-            speed *= (1 + self.infinities) ** 0.3
+            speed *= (1 + self.infinities) ** (0.6 if self.plus("inf_speed") else 0.3)
         if "fuenf" in self.challenges_done:
             speed *= 1.5
         if self.has("glut"):
@@ -535,12 +546,13 @@ class Game:
             speed *= 1 + self.urknalls
         w = self.karten()
         speed = min(MAX_SPEED, speed * w.speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
-        asc_power = (eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0) + w.asc_add) * w.asc_mult
+        aufwind = (6.0 if self.plus("asc_plus") else 2.0) if self.has("asc_plus") else 0.0
+        asc_power = (eff["aufstieg"] + aufwind + w.asc_add) * w.asc_mult
         exp_add = ZERO
         if self.has("exp1"):
-            exp_add += D("0.01")
+            exp_add += D("0.03") if self.plus("exp1") else D("0.01")
         if self.has("exp2"):
-            exp_add += D("0.02")
+            exp_add += D("0.06") if self.plus("exp2") else D("0.02")
         exp_add += D("0.005") * self.rebuy["exp_plus"]
         if self.has("tiefenzeit"):
             exp_add += D("0.05")
@@ -571,7 +583,8 @@ class Game:
         """Teil „Zeit“ (Upgrade Geduld): max(√(1 + m), Prestige-Mult^(GEDULD_POWER · log2(1 + m))),
         m = Minuten des Prestige-Laufs. Früh zählt die Wurzel, später wächst er mit dem Prestige-Mult."""
         m = 1 + self.run_time / 60
-        return max(D(repr(m ** 0.5)), fpow10(GEDULD_POWER * math.log2(m) * flog10(self.p_mult)))
+        power = GEDULD_POWER * (2 if self.plus("prestige_time") else 1)
+        return max(D(repr(m ** 0.5)), fpow10(power * math.log2(m) * flog10(self.p_mult)))
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
@@ -586,10 +599,17 @@ class Game:
         return BASE_MULT_GAIN * mods.asc_power ** r.asc * mods.gain * RING_DEFS[r.index][5]
 
     # --- abgeleitete Werte ------------------------------------------------
+    def ring_mult(self, r: Ring) -> D:
+        """Mult eines Rings mit Veredelung: Mult^(1 + VEREDEL_STUFE · Stufe)."""
+        v = self.veredelung[r.index]
+        if not v or r.mult <= ONE:
+            return r.mult
+        return fpow10((1 + ur.VEREDEL_STUFE * v) * flog10(r.mult))
+
     def mult_product(self) -> D:
         prod = ONE
         for r in self.rings:
-            prod *= r.mult
+            prod *= self.ring_mult(r)
         return prod
 
     def exponent(self, mods: Modifiers | None = None) -> D:
@@ -605,7 +625,7 @@ class Game:
         prod = self.mult_product()
         w = self.karten()
         if "doppelgaenger" in w:
-            prod *= max(r.mult for r in self.rings)
+            prod *= max(self.ring_mult(r) for r in self.rings)
         return (prod * self.p_mult * mods.p_mult) ** self.exponent(mods) * w.punkte
 
     def laps_per_second(self, mods: Modifiers | None = None) -> float:
@@ -674,9 +694,13 @@ class Game:
                 self.score = INF_LIMIT
             if self.score > self.best_score:
                 self.best_score = self.score
+            if self.score > self.urknall_rekord:
+                self.urknall_rekord = self.score
         self.total_time += echt
         self.run_time += dt
         self.inf_time += dt
+        if self.schmieden:
+            self.asche += D(repr(self.asche_rate() * dt))
         self.urknall_time += echt
         if self.total_time >= self.history.next_time():
             self.zeichne_wirkung_auf()
@@ -780,6 +804,7 @@ class Game:
             "promote": "auto_promote",
             "infinity": "auto_infinity",
             "urknall": "uhrwerk",
+            "schmiede": "blasebalg",
         }[name]
         return self.has(upgrade) and bool(self.auto.get(name))
 
@@ -789,6 +814,8 @@ class Game:
         if self.auto_on("urknall") and self.can_urknall() and self.auto_urknall_ready():
             self.urknall()
             return
+        if self.auto_on("schmiede"):
+            self.schmiede_auto()   # gibt nur Funken und Asche aus, setzt nichts zurück
         if self.can_infinity():
             # Nach dem Urknall kurz warten, damit freie Konstellations-Plätze belegt werden können.
             sterne_warten = self.sterne_frei() and self.urknall_time < STAR_GRACE
@@ -1064,7 +1091,7 @@ class Game:
             done.add(self.challenge)  # wird mit dieser Unendlichkeit geschafft
         gain = UP_BASE * (1 + len(done) * (2 if self.star("waechter") else 1))
         if self.has("up_mult"):
-            gain *= 2
+            gain *= 10 if self.plus("up_mult") else 2
         if self.has("nachgluehen"):
             gain *= 3
         if self.star("schatz"):
@@ -1258,7 +1285,65 @@ class Game:
         self.promo_xp = {k: promotion_xp_for(int(levels[k] * keep)) for k in self.promo_xp}
         self.urknall_infs = 0
         self.urknall_time = 0.0
+        self.urknall_rekord = ZERO
         self._reset_infinity()
+
+    # --- Sternenschmiede ----------------------------------------------------------
+    def plus(self, key: str) -> bool:
+        """Zweite Stufe eines Upgrades: gekauft und das Upgrade selbst vorhanden."""
+        return key in self.stufen and self.has(key)
+
+    def schmiede_kosten(self) -> D:
+        n = self.schmieden
+        return ur.SCHMIEDE_KOSTEN * ur.SCHMIEDE_FAKTOR ** n * ur.SCHMIEDE_AUFSCHLAG ** (n * (n - 1) // 2)
+
+    def baue_schmiede(self) -> bool:
+        if not self.urknalls or self.funken < self.schmiede_kosten():
+            return False
+        self.funken -= self.schmiede_kosten()
+        self.schmieden += 1
+        return True
+
+    def asche_rate(self) -> float:
+        """Asche pro Sekunde (aus dem Rekord des laufenden Urknall-Durchlaufs)."""
+        if not self.schmieden or self.urknall_rekord <= ONE:
+            return 0.0
+        return self.schmieden * ur.ASCHE_RATE * (flog10(self.urknall_rekord) / 1000) ** ur.ASCHE_POWER
+
+    def veredel_kosten(self, i: int) -> D:
+        return ur.VEREDEL_KOSTEN * ur.VEREDEL_RING ** i * ur.VEREDEL_FAKTOR ** self.veredelung[i]
+
+    def veredeln(self, i: int) -> bool:
+        if not 0 <= i < self.ringe_verfuegbar() or self.asche < self.veredel_kosten(i):
+            return False
+        self.asche -= self.veredel_kosten(i)
+        self.veredelung[i] += 1
+        return True
+
+    def kaufe_stufe(self, key: str) -> bool:
+        s = STUFE_BY_KEY.get(key)
+        if s is None or key in self.stufen or self.asche < s.cost:
+            return False
+        self.asche -= s.cost
+        self.stufen.add(key)
+        return True
+
+    def schmiede_auto(self) -> None:
+        """Auto-Schmiede: baut Schmieden (erst wenn alle Funken-Knoten mit Wirkung gekauft
+        sind, damit keine Funken fehlen) und kauft mit Asche immer das Günstigste."""
+        if all(n.key in self.nodes for n in NODES if n.key != "kartenspiel"):
+            while self.baue_schmiede():
+                pass
+        while True:
+            wahl = [(self.veredel_kosten(i), i) for i in range(self.ringe_verfuegbar())]
+            wahl += [(s.cost, s.key) for s in STUFEN if s.key not in self.stufen]
+            kosten, was = min(wahl, key=lambda x: x[0])
+            if self.asche < kosten:
+                return
+            if isinstance(was, int):
+                self.veredeln(was)
+            else:
+                self.kaufe_stufe(was)
 
     def start_u_challenge(self, key: str) -> bool:
         """Jederzeit nach dem ersten Urknall. Am Anfang des Durchlaufs (vor der ersten Unendlichkeit)
@@ -1493,6 +1578,11 @@ class Game:
             "wirkung_verlauf": {k: h.to_dict() for k, h in self.wirkung_verlauf.items()},
             "last_saved": self.last_saved,
             "abzeichen": dict(self.abzeichen),
+            "urknall_rekord": str(self.urknall_rekord),
+            "schmieden": self.schmieden,
+            "asche": str(self.asche),
+            "veredelung": list(self.veredelung),
+            "stufen": sorted(self.stufen),
             "ascensions": self.ascensions,
             "rogue": self.rogue.to_dict() if self.rogue else None,
         }
@@ -1563,6 +1653,12 @@ class Game:
             abzeichen={k: min(int(v), ABZEICHEN_BY_KEY[k].stufen)
                        for k, v in d.get("abzeichen", {}).items() if k in ABZEICHEN_BY_KEY and int(v) > 0},
             rogue=Rogue.from_dict(d["rogue"]) if d.get("rogue") else None,
+            # vor Version 13 unbekannt: der Rekord füllt sich im laufenden Durchlauf neu
+            urknall_rekord=D(d.get("urknall_rekord", "0")),
+            schmieden=int(d.get("schmieden", 0)),
+            asche=D(d.get("asche", "0")),
+            veredelung=(list(map(int, d.get("veredelung", []))) + [0] * len(RING_DEFS))[: len(RING_DEFS)],
+            stufen={k for k in d.get("stufen", []) if k in STUFE_BY_KEY},
             # vor Version 11 unbekannt: Wer schon eine Unendlichkeit hatte, ist über die
             # Füllbalken-Phase hinaus
             ascensions=int(d.get("ascensions", FUELL_ASC if int(d.get("infinities", 0)) else 0)),

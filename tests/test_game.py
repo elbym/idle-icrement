@@ -1202,3 +1202,85 @@ class RoguelikeTests(unittest.TestCase):
             g.total_time += 3600
             g.tick(1.0)
             self.assertGreaterEqual(g.score, 0, key)
+
+
+class SchmiedeTests(unittest.TestCase):
+    def nach_urknall(self):
+        from kreislauf.urknall import URKNALL_MIN
+        g = Game(upgrades={"auto_buy", "exp1", "gens", "grenzbruch", "chronik"}, score=URKNALL_MIN)
+        g.urknall()
+        return g
+
+    def test_schmiede_kostet_funken_und_macht_asche(self):
+        import kreislauf.urknall as ur
+        g = self.nach_urknall()
+        self.assertFalse(Game().baue_schmiede())            # erst nach dem ersten Urknall
+        g.funken = D(100)
+        self.assertTrue(g.baue_schmiede())
+        self.assertEqual(g.funken, 100 - ur.SCHMIEDE_KOSTEN)
+        self.assertGreater(g.schmiede_kosten(), ur.SCHMIEDE_KOSTEN)
+        g.urknall_rekord = D("1e2000")                      # 2000 Stellen
+        rate = ur.ASCHE_RATE * 2 ** ur.ASCHE_POWER
+        self.assertAlmostEqual(g.asche_rate(), rate)
+        g.tick(10.0)
+        self.assertAlmostEqual(float(g.asche), 10 * rate, places=6)
+
+    def test_veredeln_hebt_den_ring_mult(self):
+        import kreislauf.urknall as ur
+        g = self.nach_urknall()
+        r = g.rings[0]
+        r.mult = D("1e20")
+        g.asche = ur.VEREDEL_KOSTEN
+        before = g.mult_product()
+        self.assertTrue(g.veredeln(0))
+        self.assertEqual(g.asche, 0)
+        self.assertAlmostEqual(float(log10(g.ring_mult(r))), 20 * (1 + ur.VEREDEL_STUFE), places=6)
+        self.assertGreater(g.mult_product(), before)
+        self.assertFalse(g.veredeln(15))                    # Kern gibt es erst ab 12 Urknalls
+
+    def test_stufe_wirkt_nur_mit_dem_upgrade(self):
+        g = self.nach_urknall()
+        g.asche = D(10_000)
+        g.upgrades.add("exp1")                              # der Urknall hat es zurückgesetzt
+        exp = g.modifiers().exp_add
+        self.assertTrue(g.kaufe_stufe("exp1"))
+        self.assertFalse(g.kaufe_stufe("exp1"))             # nur einmal
+        self.assertEqual(g.modifiers().exp_add - exp, D("0.02"))
+        g.upgrades.discard("exp1")
+        self.assertFalse(g.plus("exp1"))
+
+    def test_urknall_behaelt_die_schmiede(self):
+        from kreislauf.urknall import URKNALL_MIN
+        g = self.nach_urknall()
+        g.schmieden, g.asche, g.stufen = 3, D(42), {"exp1"}
+        g.veredelung[2] = 4
+        g.upgrades.add("grenzbruch")
+        g.score = g.urknall_rekord = URKNALL_MIN
+        g.urknall()
+        self.assertEqual((g.schmieden, g.asche, g.stufen, g.veredelung[2]), (3, D(42), {"exp1"}, 4))
+        self.assertEqual(g.urknall_rekord, 0)
+
+    def test_auto_schmiede_wartet_auf_die_knoten(self):
+        from kreislauf.urknall import NODES
+        g = self.nach_urknall()
+        g.funken = D(1000)
+        g.schmiede_auto()
+        self.assertEqual(g.schmieden, 0)
+        g.nodes = {n.key for n in NODES if n.key != "kartenspiel"}
+        g.asche = D(1000)
+        g.schmiede_auto()
+        self.assertGreater(g.schmieden, 0)
+        self.assertLess(g.asche, 1000)
+
+    def test_speichern_und_alter_stand(self):
+        g = self.nach_urknall()
+        g.schmieden, g.asche, g.stufen, g.urknall_rekord = 2, D("12.5"), {"exp2"}, D("1e999")
+        g.veredelung[1] = 3
+        d = g.to_dict()
+        h = Game.from_dict(d)
+        self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung, h.urknall_rekord),
+                         (2, D("12.5"), {"exp2"}, g.veredelung, D("1e999")))
+        for k in ("schmieden", "asche", "stufen", "veredelung", "urknall_rekord"):
+            del d[k]
+        h = Game.from_dict(d)
+        self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung), (0, 0, set(), [0] * len(h.rings)))

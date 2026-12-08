@@ -85,6 +85,27 @@ spürbar schneller und bekommt neue Werkzeuge.
   (+112). ×1: alle ~10 min ~60 Funken (+710). „Bei bester Funken-Rate“ löst sofort mit
   6 Funken aus (+84). Auto-∞ ×1 statt ×100: +237 statt +710; Prestige ×1e3: +487,
   ×1e30: +230. Funken wachsen linear, nicht exponentiell.
+- **Sternenschmiede** (2026-12-08, Spielstand Version 13): Funken → Schmieden → Asche;
+  Asche für Veredeln (Ring-Mult^(1 + 0,1·Stufe)) und zweite Stufen von Upgrades. Asche/s
+  hängt am Rekord des laufenden Urknall-Durchlaufs, nicht am Allzeit-Rekord (der stünde
+  bei Stillstand fest und belohnte Warten). Simulation ab dem Stand nach dem 6. Urknall,
+  Auto-Urknall ×1, Funken insgesamt:
+
+  | Variante | 2 h | 4 h | 6 h | 9,5 h |
+  |---|---|---|---|---|
+  | ohne Schmiede | 1171 | 3538 | 7549 | ~15 600 |
+  | Rate 0,01, Veredeln 0,1 | 1209 | 4325 | 9143 | – |
+  | Rate 0,01, Veredeln 0,2 | 1179 | 4870 | 11 230 | – |
+  | **Rate 0,1, Veredeln 0,1** | 1427 | 5281 | 12 940 | 45 660 |
+  | Rate 0,1, Veredeln 0,2 | 1393 | 8367 | 29 630 | – |
+
+  Gewählt: Rate 0,1, Veredeln 0,1. Ohne Schmiede bleibt der Gewinn pro Urknall bei ~376
+  stehen, mit ihr wächst er weiter (1,5k → 1,8k in 30 min bei 9 h), ohne zu explodieren.
+  Der Referenz-Bot erreicht die Schmiede in 18 h nicht (24 Funken, Knoten kosten 126).
+- **CPU** (2026-12-08): Direkt nach einem Urknall (Prestige fast jede Sekunde) lag das Spiel
+  bei ~11 %. buy_all kaufte ~2400 Level einzeln pro Bild; jetzt nach 64 Einzelkäufen der Rest
+  bis zu einer Preisschwelle (über float-Logarithmen gesucht). Prestige-Gewinn, Energie,
+  Geduld und Sammler rechnen über float-Logarithmen. Jetzt ~3 %.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

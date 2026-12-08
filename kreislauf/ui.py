@@ -31,6 +31,8 @@ from .game import (
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
 from .karten import BONUS, INTERVALLE, KARTE, MALUS, MALUS_FRIST, STUFEN, ZIELE
 from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
+from . import urknall as ur
+from .urknall import STUFEN as SCHMIEDE_STUFEN, VEREDEL_STUFE
 from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int, plain_time
 
 AUTOSAVE_SECONDS = 30
@@ -74,16 +76,17 @@ VIEWS = [
     ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
-    ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
+    ("automatik", "Automatik", "[1-7]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
+    ("schmiede", "Schmiede", "[↑↓] wählen  [Enter] Schmiede bauen (Funken) / Ring veredeln / Stufe kaufen (Asche)"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
     ("roguelike", "Roguelike", "[1-5] Karte nehmen  [v] Malus verwerfen  [↑↓] Option  [+/-] ändern  [n] neuer Lauf  [w] Spielstand wechseln"),
 ]
 # Kurznamen, wenn die Reiter-Leiste nicht in die Zeile passt
 VIEW_SHORT = {
     "ringe": "Ringe", "befoerderung": "Bef.", "upgrades": "Upgr.", "generatoren": "Gen.",
-    "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "sterne": "Sterne",
+    "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "schmiede": "Schm.", "sterne": "Sterne",
     "roguelike": "Rogue",
 }
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
@@ -108,6 +111,7 @@ AUTOMATIONS = [
     ("promote", "Auto-Beförderung", "auto_promote"),
     ("infinity", "Auto-Unendlichkeit", "auto_infinity"),
     ("urknall", "Auto-Urknall", "uhrwerk"),
+    ("schmiede", "Auto-Schmiede", "blasebalg"),
 ]
 
 
@@ -252,6 +256,7 @@ class App:
         if g.urknall_unlocked():
             views.append("urknall")
         if g.urknalls > 0:
+            views.append("schmiede")
             views.append("sterne")
         if g.rogue or g.has("kartenspiel"):
             views.append("roguelike")
@@ -277,6 +282,7 @@ class App:
             "verlauf": 1,
             "urknall": len(NODES) + len(U_CHALLENGES),
             "sterne": len(STARS),
+            "schmiede": 1 + self.game.ringe_verfuegbar() + len(SCHMIEDE_STUFEN),
             "roguelike": 3 if self.game.rogue else 1,
         }[self.view]
 
@@ -1071,7 +1077,7 @@ class App:
             x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
             speed = g.ring_speed(r, mods)
             x = self.put(y, x, self.bar(r, speed, bar_w), col)
-            x = self.put(y, x, f" {fmt(speed)} {fmt(r.mult)} {fmt(g.ring_gain(r, mods))}")
+            x = self.put(y, x, f" {fmt(speed)} {fmt(g.ring_mult(r))} {fmt(g.ring_gain(r, mods))}")
             x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
             if r.at_cap:
                 self.put(y, x, f"{'[a] ASCEND':<{nw}}", self.color("warn") | curses.A_BOLD)
@@ -1237,6 +1243,8 @@ class App:
                     self.put(y, x + 2, status[0], status[1])
                 else:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
+            elif name == "schmiede":
+                self.put(y, x + 2, "baut Schmieden (nach allen Funken-Knoten), kauft mit Asche das Günstigste", dim)
             elif name == "urknall":
                 status = self._schwelle("urknall", g.urknalls, g.funken_gain(), g.urknall_need(), g.can_urknall(), "Funken")
                 self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Gewinn des letzten Urknalls   [+/-]",
@@ -1319,6 +1327,68 @@ class App:
                 mark = "▶" if running else ("✔" if done else " ")
                 attr = self.color("warn") | bold if running else (self.color("ok") if done else (bold if sel else 0))
                 self.put(yy, x, f"{mark} {item.name:<16} {item.handicap:<31} Belohnung: {item.reward}", attr)
+
+    # Schmiede
+    def _key_schmiede(self, key: int) -> None:
+        g = self.game
+        if not self._enter(key):
+            return
+        i = self.sel["schmiede"]
+        n = g.ringe_verfuegbar()
+        if i == 0:
+            ok, text = g.baue_schmiede(), f"Schmiede {g.schmieden} gebaut"
+            fehlt = f"Nicht genug Funken ({plain(g.schmiede_kosten())} nötig)"
+        elif i <= n:
+            r = g.rings[i - 1]
+            ok, text = g.veredeln(i - 1), f"{r.name} veredelt: Stufe {g.veredelung[i - 1]}"
+            fehlt = f"Nicht genug Asche ({plain(g.veredel_kosten(i - 1))} nötig)"
+        else:
+            s = SCHMIEDE_STUFEN[i - 1 - n]
+            if s.key in g.stufen:
+                self.flash(f"{s.name} ist schon gekauft")
+                return
+            ok, text = g.kaufe_stufe(s.key), f"{s.name} gekauft"
+            fehlt = f"Nicht genug Asche ({plain(s.cost)} nötig)"
+        self.flash(text if ok else fehlt)
+
+    def draw_schmiede(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        self.put(y, 1, f"Asche: {fmt(g.asche)}   +{fmt(g.asche_rate())}/s   Schmieden: {g.schmieden:>3}   "
+                       f"Funken: {fmt(g.funken)}   Rekord im Durchlauf: {fmt(g.urknall_rekord)}", bold)
+        self.put(y + 1, 1, f"Asche/s = Schmieden × {plain(D(repr(ur.ASCHE_RATE)))} × (Stellen des Rekords / 1000)^"
+                           f"{plain(D(repr(ur.ASCHE_POWER)))}   Veredeln: Ring-Mult hoch (1 + {plain(D(repr(VEREDEL_STUFE)))} × Stufe)", dim)
+        y += 3
+        n = g.ringe_verfuegbar()
+        sel_row = self.sel["schmiede"]
+        rows = [("schmiede", None)] + [("ring", i) for i in range(n)] + [("stufe", s) for s in SCHMIEDE_STUFEN]
+        first, count = self.scroll(y, bottom, len(rows))
+        for i in range(first, first + count):
+            art, item = rows[i]
+            sel = i == sel_row
+            x = self.cursor(y, sel)
+            if art == "schmiede":
+                kann = g.funken >= g.schmiede_kosten()
+                x = self.put(y, x, f"{'Schmiede bauen':<20} Kosten {fmt(g.schmiede_kosten())} Funken", bold if sel else 0)
+                self.put(y, x + 3, "bleibt über den Urknall" if kann else "zu wenig Funken", self.color("ok") if kann else dim)
+            elif art == "ring":
+                r = g.rings[item]
+                v = g.veredelung[item]
+                kann = g.asche >= g.veredel_kosten(item)
+                x = self.put(y, x, f"{r.name + ' veredeln':<20} Stufe {v:>3}  ", bold if sel else 0)
+                hoch = [f"{1 + VEREDEL_STUFE * k:5.2f}".replace(".", ",") for k in (v, v + 1)]
+                x = self.put(y, x, f"Mult^{hoch[0]} → ^{hoch[1]}  ", self.color(r.color) | bold)
+                self.put(y, x, f"Kosten {fmt(g.veredel_kosten(item))} Asche", 0 if kann else dim)
+            else:
+                hat = item.key in g.stufen
+                kann = not hat and g.asche >= item.cost
+                x = self.put(y, x, f"{item.name:<20} ", bold if sel else 0)
+                x = self.put(y, x, f"{item.desc:<52} ", self.color("ok") if hat else (0 if kann else dim))
+                if hat:
+                    self.put(y, x, "gekauft" + ("" if g.has(item.key) else " (wirkt mit dem Upgrade)"), self.color("ok"))
+                else:
+                    self.put(y, x, f"Kosten {fmt(item.cost)} Asche", 0 if kann else dim)
+            y += 1
 
     def draw_sterne(self, y: int, bottom: int) -> None:
         g = self.game

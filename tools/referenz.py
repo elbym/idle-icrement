@@ -37,6 +37,8 @@ def step(g: Game, t: float, state: dict) -> None:
     for n in NODES:
         if n.key != "kartenspiel":   # Spielmodus, kein Bonus: Balance ohne ihn
             g.buy_node(n.key)
+    if not g.auto_on("schmiede"):
+        g.schmiede_auto()
     if g.stars_editable():
         for key in STAR_ORDER:
             if len(g.stars) >= g.slots():
