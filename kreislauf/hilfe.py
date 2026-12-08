@@ -106,6 +106,8 @@ def _regeln(g: Game) -> list[Zeile]:
             ("", f"• Bei {plain_simple(INF_LIMIT)} Punkten ist ein Durchlauf am Ende. [u] setzt Ringe und Prestige "
                  "zurück und gibt Unendlichkeits-Punkte (UP). Beförderungs-Erfahrung, Generatoren und "
                  "Energie bleiben."),
+            ("", "• Wer an der Grenze wartet, bekommt langsam mehr UP (+50 % nach 4 Stunden, höchstens ×2). "
+                 "Öfter [u] zu drücken bringt fast immer mehr."),
             ("", "• Mit UP kauft man Upgrades (vor allem Automatik) und Generatoren. Generator 1 erzeugt "
                  "Energie, jeder weitere den vorigen. Energie verstärkt den Mult-Zuwachs aller Ringe."),
         ]

@@ -8,6 +8,10 @@ from .numbers import D
 
 # Grenze eines Durchlaufs: 2^1024 ≈ 1.79e308 (größte normale Gleitkommazahl)
 INF_LIMIT = D(2) ** 1024
+# Warten an der Grenze (vor dem Grenzbruch) lässt den UP-Gewinn langsam wachsen:
+# × (1 + t / (GRENZ_WARTEN + t)), also +50 % nach GRENZ_WARTEN, nie mehr als ×2.
+# Lohnt sich nie gegenüber [u]: dafür müsste eine Unendlichkeit länger als GRENZ_WARTEN dauern.
+GRENZ_WARTEN = 4 * 3600.0
 
 
 @dataclass(frozen=True)

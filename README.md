@@ -167,7 +167,9 @@ In den einzelnen Ansichten:
   Punkte wachsen nicht weiter. Mit `u` löst man die Unendlichkeit aus: Ringe und
   Prestige werden zurückgesetzt. Beförderungs-Erfahrung, Generatoren und Energie
   bleiben erhalten. Dafür gibt es **Unendlichkeits-Punkte (UP)**, 1 UP plus 1 UP je
-  geschaffter Herausforderung. Damit kauft man:
+  geschaffter Herausforderung. Wartet man an der Grenze (vor dem Grenzbruch), wächst der
+  UP-Gewinn langsam: × (1 + t / (4 h + t)) für die Wartezeit t, also +50 % nach 4 Stunden
+  und nie mehr als ×2. Öfter `u` zu drücken bringt trotzdem fast immer mehr. Damit kauft man:
   - **Upgrades** (19 Stück, teils mit Voraussetzungen): vor allem Automatisierung
     (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
     dazu Exponent, Tempo, Aufstiegskraft und mehr.

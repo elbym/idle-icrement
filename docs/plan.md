@@ -64,6 +64,12 @@ spürbar schneller und bekommt neue Werkzeuge.
   Ringe spät kaum (ein Prestige-Lauf dauert dann Sekunden). Jetzt gibt es Nebel ab 1,
   Komet ab 2, Nova ab 3, Pulsar ab 5, Quasar ab 8 und Kern ab 12 Urknalls (Grundkosten
   1e300 … 1e2500, Kostenfaktor 2 … 20). Referenz und Simulation stehen noch aus.
+- **Warten an der Grenze** (2026-12-08): Vor dem Grenzbruch wächst der UP-Gewinn, solange
+  der Durchlauf an der Grenze steht: × (1 + t / (`GRENZ_WARTEN` + t)), `GRENZ_WARTEN` = 4 h,
+  höchstens ×2. Damit sieht man, dass etwas passiert. Warten lohnt sich nur, wenn eine
+  Unendlichkeit länger als 4 h dauern würde (Faktor − 1 < t / 4 h); die erste dauert ~3 h 10,
+  danach viel weniger. Gezählt wird erst ab dem Bild nach dem Erreichen der Grenze, daher
+  ändert sich für Auto-Unendlichkeit und den Referenz-Bot nichts. Spielstand Version 12.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über
@@ -131,3 +137,4 @@ Urknall-Herausforderungen versucht er nicht.
   Funkens mitzählen.
 - Eine fünfte Stufe, falls gewünscht; die Reiter-Leiste hat Kurznamen und
   verträgt noch ein bis zwei Ansichten.
+

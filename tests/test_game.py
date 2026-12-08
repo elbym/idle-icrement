@@ -481,6 +481,31 @@ class GrenzbruchTest(unittest.TestCase):
         g.tick(10)
         self.assertGreater(g.score, INF_LIMIT)
 
+    def test_warten_an_der_grenze_laesst_up_langsam_wachsen(self):
+        from kreislauf.infinity import GRENZ_WARTEN
+        g = Game(score=INF_LIMIT, up_total=D(1))      # ohne Upgrades: keine Automatik
+        g.rings[0].level = 1
+        base = g.up_gain()
+        g.tick(1.0)
+        g.tick(GRENZ_WARTEN - 1)
+        self.assertEqual(g.grenz_zeit, GRENZ_WARTEN)
+        self.assertAlmostEqual(float(g.grenz_faktor()), 1.5)
+        g.grenz_zeit = 1e12
+        self.assertLess(g.grenz_faktor(), 2)
+        d = g.to_dict()
+        self.assertEqual(Game.from_dict(d).grenz_zeit, 1e12)
+        del d["grenz_zeit"]
+        self.assertEqual(Game.from_dict(d).grenz_zeit, 0.0)  # alter Spielstand
+        g.infinity()
+        self.assertEqual((g.grenz_zeit, g.up_gain()), (0.0, base))
+
+    def test_sofortige_unendlichkeit_bekommt_keinen_warte_bonus(self):
+        g = Game(score=INF_LIMIT / 2, p_mult=D("1e307"))
+        g.rings[0].level = 20
+        g.tick(10)                                     # erreicht die Grenze in diesem Bild
+        self.assertEqual(g.score, INF_LIMIT)
+        self.assertEqual(g.grenz_zeit, 0.0)
+
     def test_break_bonus_grows_with_score(self):
         g = self.broken_game(score=INF_LIMIT)
         self.assertEqual(g.break_bonus(), 1)

@@ -64,6 +64,7 @@ from .infinity import (
     ENERGY_POWER,
     GEN_MULT_PER_BUY,
     GENERATORS,
+    GRENZ_WARTEN,
     INF_LIMIT,
     REBUY_BY_KEY,
     REBUY_GROWTH,
@@ -88,7 +89,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 11
+SAVE_VERSION = 12
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -376,6 +377,7 @@ class Game:
     total_time: float = 0.0
     run_time: float = 0.0          # seit letztem Prestige
     inf_time: float = 0.0          # seit letzter Unendlichkeit
+    grenz_zeit: float = 0.0        # davon an der Grenze gewartet (vor dem Grenzbruch)
     fastest_inf: float = 0.0
     events: dict[str, float] = field(default_factory=dict)   # erstes Auftreten (Spielzeit)
     history: History = field(default_factory=History)
@@ -639,6 +641,9 @@ class Game:
         if "leck" in self.karten():
             self.energy *= D(repr(0.98 ** (echt / 60)))
         self._tick_generators(dt)
+        # Erst ab dem Bild nach dem Erreichen der Grenze: sofortige Auto-Unendlichkeit bekommt genau ×1
+        if self.score >= INF_LIMIT and not self.broken():
+            self.grenz_zeit += dt
         mods = self.modifiers()
         income = self.income_per_lap(mods)
         laps = 0
@@ -997,7 +1002,12 @@ class Game:
         if self.star("schatz"):
             gain *= 1 + log10(1 + self.funken_total)
         gain *= D(2) ** self.rebuy["up_plus"]
-        return floor(gain * self.break_bonus() * self.karten().up)
+        return floor(gain * self.break_bonus() * self.grenz_faktor() * self.karten().up)
+
+    def grenz_faktor(self) -> D:
+        """UP-Faktor fürs Warten an der Grenze: wächst langsam bis höchstens ×2."""
+        t = self.grenz_zeit
+        return ONE + D(repr(t / (GRENZ_WARTEN + t))) if t > 0 else ONE
 
     def break_bonus(self) -> D:
         """UP-Faktor für Punkte über der Grenze (nur nach dem Grenzbruch)."""
@@ -1025,6 +1035,7 @@ class Game:
         self.p_mult = ONE
         self.p_exp = ONE
         self.inf_time = 0.0
+        self.grenz_zeit = 0.0
         self._reset_run()
 
     def infinity(self) -> D:
@@ -1402,6 +1413,7 @@ class Game:
             "total_time": self.total_time,
             "run_time": self.run_time,
             "inf_time": self.inf_time,
+            "grenz_zeit": self.grenz_zeit,
             "fastest_inf": self.fastest_inf,
             "events": self.events,
             "history": self.history.to_dict(),
@@ -1468,6 +1480,7 @@ class Game:
             total_time=total_time,
             run_time=float(d["run_time"]),
             inf_time=float(d.get("inf_time", d["total_time"])),
+            grenz_zeit=float(d.get("grenz_zeit", 0.0)),
             fastest_inf=float(d.get("fastest_inf", 0.0)),
             events={k: float(v) for k, v in d.get("events", {}).items()},
             history=History.from_dict(d.get("history"), total_time),

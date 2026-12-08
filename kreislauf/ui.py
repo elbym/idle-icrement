@@ -1132,7 +1132,9 @@ class App:
     def draw_upgrades(self, y: int, bottom: int) -> None:
         g = self.game
         dim = curses.A_DIM
-        self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP    pro Unendlichkeit: +{fmt(g.up_gain())} UP", curses.A_BOLD)
+        x = self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP    pro Unendlichkeit: +{fmt(g.up_gain())} UP", curses.A_BOLD)
+        if g.grenz_zeit > 0:
+            self.put(y, x, f"   (Warten an der Grenze: +{(g.grenz_faktor() - 1) * 100:.0f} %)", dim)
         y += 2
         first, n = self.scroll(y, bottom, self.view_size())
         for i in range(first, first + n):
