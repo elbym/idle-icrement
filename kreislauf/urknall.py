@@ -44,7 +44,7 @@ MILESTONES = [
 ]
 
 # Upgrades, die mit dem ersten Meilenstein einen Urknall überstehen
-KEPT_UPGRADES = {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "chronik", "schatten"}
+KEPT_UPGRADES = {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "auto_upgrade", "chronik", "schatten"}
 
 
 @dataclass(frozen=True)

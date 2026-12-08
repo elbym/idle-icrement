@@ -110,6 +110,9 @@ spürbar schneller und bekommt neue Werkzeuge.
   merkt [Enter] Konstellationen für den nächsten Durchlauf vor (`stars_next`); `_reset_urknall`
   übernimmt sie (Anzeige-Reihenfolge, so viele wie Plätze). Grund: Das Zeitfenster bis zur
   ersten Unendlichkeit ist spät nur Sekunden lang.
+- **Auto-Upgrade** (2026-12-08): UP-Upgrade nach dem Grenzbruch (5000 UP), bleibt beim
+  Urknall. Kauft wie der Referenz-Bot: Upgrades in Listen-Reihenfolge, dann wiederholbare
+  (günstigstes zuerst). Der Bot kaufte das ohnehin selbst, die Balance bleibt.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

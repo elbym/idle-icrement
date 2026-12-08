@@ -71,6 +71,7 @@ from .infinity import (
     REBUY_GROWTH,
     REBUYS,
     UPGRADE_BY_KEY,
+    UPGRADES,
 )
 from .numbers import D, ONE, ZERO, floor, flog10, fpow10, log10, plain, plain_time
 from . import urknall as ur
@@ -343,6 +344,7 @@ def default_auto() -> dict:
         "urknall": True,
         "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken des letzten Urknalls
         "schmiede": True,
+        "upgrade": True,
     }
 
 
@@ -806,6 +808,7 @@ class Game:
             "infinity": "auto_infinity",
             "urknall": "uhrwerk",
             "schmiede": "blasebalg",
+            "upgrade": "auto_upgrade",
         }[name]
         return self.has(upgrade) and bool(self.auto.get(name))
 
@@ -817,6 +820,8 @@ class Game:
             return
         if self.auto_on("schmiede"):
             self.schmiede_auto()   # gibt nur Funken und Asche aus, setzt nichts zurück
+        if self.auto_on("upgrade"):
+            self.upgrade_auto()    # gibt nur UP aus
         if self.can_infinity():
             # Nach dem Urknall kurz warten, damit freie Konstellations-Plätze belegt werden können.
             sterne_warten = self.sterne_frei() and self.urknall_time < STAR_GRACE
@@ -1171,6 +1176,15 @@ class Game:
         if key == "grenzbruch":
             self.mark("grenzbruch")
         return True
+
+    def upgrade_auto(self) -> None:
+        """Auto-Upgrade: Upgrades in Listen-Reihenfolge, dann wiederholbare (günstigstes zuerst)."""
+        for u in UPGRADES:
+            if u.key not in self.upgrades:
+                self.buy_upgrade(u.key)
+        if self.broken():
+            while self.buy_rebuy(min(self.rebuy, key=self.rebuy_cost)):
+                pass
 
     def buy_generator(self, i: int) -> bool:
         g = self.gens[i]

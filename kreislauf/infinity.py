@@ -44,6 +44,7 @@ UPGRADES = [
     Upgrade("up_mult", "Doppelte Punkte", "Unendlichkeits-Punkte ×2", D(150), ("challenges",)),
     Upgrade("auto_infinity", "Auto-Unendlichkeit", "löst Unendlichkeit automatisch aus", D(300), ("auto_promote",)),
     Upgrade("grenzbruch", "Grenzbruch", "Punkte wachsen über 1,8e308 hinaus, mehr Punkte geben mehr UP", D(1000), ("auto_infinity", "up_mult")),
+    Upgrade("auto_upgrade", "Auto-Upgrade", "kauft Upgrades und wiederholbare Upgrades automatisch (bleibt beim Urknall)", D(5000), ("grenzbruch",)),
 ]
 UPGRADE_BY_KEY = {u.key: u for u in UPGRADES}
 

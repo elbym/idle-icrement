@@ -1311,3 +1311,20 @@ class SterneVormerkenTests(unittest.TestCase):
         g.urknall()
         self.assertEqual(g.stars, {STARS[0].key})
         self.assertIsNone(Game.from_dict({k: v for k, v in g.to_dict().items() if k != "stars_next"}).stars_next)
+
+
+class AutoUpgradeTests(unittest.TestCase):
+    def test_kauft_upgrades_und_bleibt_beim_urknall(self):
+        from kreislauf.urknall import URKNALL_MIN
+        g = Game(upgrades={"auto_upgrade", "auto_buy"}, up=D(10))
+        g.tick(0.1)
+        self.assertTrue({"exp1", "speed1", "chronik"} <= g.upgrades)
+        self.assertLess(g.up, 10)
+        g.auto["upgrade"] = False
+        g.up = D(1000)
+        g.tick(0.1)
+        self.assertEqual(g.up, 1000)                        # aus: kauft nichts
+        g.upgrades.add("grenzbruch")
+        g.score = URKNALL_MIN
+        g.urknall()
+        self.assertIn("auto_upgrade", g.upgrades)

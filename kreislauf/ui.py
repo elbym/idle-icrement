@@ -76,7 +76,7 @@ VIEWS = [
     ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
     ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
-    ("automatik", "Automatik", "[1-7]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
+    ("automatik", "Automatik", "[1-8]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
     ("schmiede", "Schmiede", "[↑↓] wählen  [Enter] Schmiede bauen (Funken) / Ring veredeln / Stufe kaufen (Asche)"),
@@ -112,6 +112,7 @@ AUTOMATIONS = [
     ("infinity", "Auto-Unendlichkeit", "auto_infinity"),
     ("urknall", "Auto-Urknall", "uhrwerk"),
     ("schmiede", "Auto-Schmiede", "blasebalg"),
+    ("upgrade", "Auto-Upgrade", "auto_upgrade"),
 ]
 
 
@@ -1247,6 +1248,8 @@ class App:
                     self.put(y, x + 2, status[0], status[1])
                 else:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
+            elif name == "upgrade":
+                self.put(y, x + 2, "kauft Upgrades (Liste von oben) und wiederholbare (günstigstes zuerst)", dim)
             elif name == "schmiede":
                 self.put(y, x + 2, "baut Schmieden (nach allen Funken-Knoten), kauft mit Asche das Günstigste", dim)
             elif name == "urknall":

@@ -75,7 +75,7 @@ In den einzelnen Ansichten:
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
 | Schmiede | `Enter` Schmiede bauen (Funken), Ring veredeln oder zweite Stufe kaufen (Asche) |
 | Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus (wenn festgelegt: für den nächsten Durchlauf vormerken) |
-| Automatik | `1`–`7` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
+| Automatik | `1`–`8` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
 ## Spielprinzip
 
@@ -171,7 +171,7 @@ In den einzelnen Ansichten:
   geschaffter Herausforderung. Wartet man an der Grenze (vor dem Grenzbruch), wächst der
   UP-Gewinn langsam: × (1 + t / (4 h + t)) für die Wartezeit t, also +50 % nach 4 Stunden
   und nie mehr als ×2. Öfter `u` zu drücken bringt trotzdem fast immer mehr. Damit kauft man:
-  - **Upgrades** (19 Stück, teils mit Voraussetzungen): vor allem Automatisierung
+  - **Upgrades** (20 Stück, teils mit Voraussetzungen): vor allem Automatisierung
     (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
     dazu Exponent, Tempo, Aufstiegskraft und mehr.
   - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1
@@ -180,9 +180,11 @@ In den einzelnen Ansichten:
   - **Herausforderungen:** ein Durchlauf bis 1.79e308 mit Erschwernis (nur 5 Ringe,
     keine Beförderungen, Level-Obergrenze 50, teurere Ringe). Jede geschaffte bringt
     eine dauerhafte Belohnung und +1 UP pro Unendlichkeit.
-- **Grenzbruch** (letztes Upgrade, 1000 UP): Danach wachsen die Punkte über
+- **Grenzbruch** (1000 UP): Danach wachsen die Punkte über
   1.79e308 hinaus, Unendlichkeit bleibt ab der Grenze jederzeit möglich. Je weiter man
   darüber kommt, desto mehr UP gibt es: × `(log10(Punkte) / 308)³`, bei 1e616 also ×8.
+  Danach gibt es **Auto-Upgrade** (5000 UP): kauft Upgrades in Listen-Reihenfolge und
+  wiederholbare Upgrades (günstigstes zuerst); es bleibt beim Urknall erhalten.
   Dazu kommen sechs **wiederholbare Upgrades** (↻ in der Upgrade-Ansicht), die man
   beliebig oft kaufen kann; jeder Kauf macht den nächsten teurer, und der Aufschlag
   wächst selbst mit:
@@ -231,7 +233,7 @@ In den einzelnen Ansichten:
 
   | Urknalls | Belohnung |
   |---|---|
-  | 1 | Automatik-Upgrades, Chronik und Schatten bleiben; die Hälfte der Beförderungs-Level bleibt |
+  | 1 | Automatik-Upgrades (auch Auto-Upgrade), Chronik und Schatten bleiben; die Hälfte der Beförderungs-Level bleibt |
   | 2 | Start mit 100 UP nach jedem Urknall |
   | 3 | 3. Konstellations-Platz |
   | 5 | Herausforderungen bleiben geschafft |
