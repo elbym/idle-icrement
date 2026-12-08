@@ -89,25 +89,28 @@ from .urknall import (
 
 SAVE_VERSION = 10
 
-# name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs
+# name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
+# ab so vielen Urknalls verfügbar
 RING_DEFS = [
-    ("Rot", D(5), D("1.18"), 0.25, "red", ONE),
-    ("Orange", D(150), D("1.22"), 0.125, "orange", ONE),
-    ("Gelb", D(2_500), D("1.26"), 0.083, "yellow", ONE),
-    ("Grün", D(50_000), D("1.30"), 0.0625, "green", ONE),
-    ("Türkis", D("5e6"), D("1.34"), 0.05, "turquoise", ONE),
-    ("Cyan", D("5e9"), D("1.38"), 0.0417, "cyan", ONE),
-    ("Blau", D("1e13"), D("1.42"), 0.0357, "blue", ONE),
-    ("Violett", D("5e16"), D("1.46"), 0.03125, "purple", ONE),
-    ("Pink", D("1e21"), D("1.50"), 0.0278, "pink", ONE),
-    ("Weiß", D("1e28"), D("1.54"), 0.025, "white", ONE),
-    # Urknall-Ringe: erst nach dem ersten Urknall, teurer, mit eigenem Zuwachs-Faktor
-    ("Nebel", D("1e40"), D("1.58"), 0.0227, "nebel", D(3)),
-    ("Komet", D("1e60"), D("1.62"), 0.0208, "komet", D(10)),
-    ("Nova", D("1e85"), D("1.66"), 0.0192, "nova", D(30)),
-    ("Pulsar", D("1e115"), D("1.70"), 0.0179, "pulsar", D(100)),
-    ("Quasar", D("1e150"), D("1.74"), 0.0167, "quasar", D(300)),
-    ("Kern", D("1e190"), D("1.78"), 0.0156, "kern", D(1000)),
+    ("Rot", D(5), D("1.18"), 0.25, "red", ONE, 0),
+    ("Orange", D(150), D("1.22"), 0.125, "orange", ONE, 0),
+    ("Gelb", D(2_500), D("1.26"), 0.083, "yellow", ONE, 0),
+    ("Grün", D(50_000), D("1.30"), 0.0625, "green", ONE, 0),
+    ("Türkis", D("5e6"), D("1.34"), 0.05, "turquoise", ONE, 0),
+    ("Cyan", D("5e9"), D("1.38"), 0.0417, "cyan", ONE, 0),
+    ("Blau", D("1e13"), D("1.42"), 0.0357, "blue", ONE, 0),
+    ("Violett", D("5e16"), D("1.46"), 0.03125, "purple", ONE, 0),
+    ("Pink", D("1e21"), D("1.50"), 0.0278, "pink", ONE, 0),
+    ("Weiß", D("1e28"), D("1.54"), 0.025, "white", ONE, 0),
+    # Urknall-Ringe: einer nach dem anderen über die Urknall-Meilensteine, teurer,
+    # mit eigenem Zuwachs-Faktor. Feste Punkte-Kosten bremsen sie spät kaum (ein
+    # Prestige-Lauf dauert dann Sekunden), daher die Freischaltung über Urknalls.
+    ("Nebel", D("1e300"), D(2), 0.0227, "nebel", D(3), 1),
+    ("Komet", D("1e500"), D(3), 0.0208, "komet", D(10), 2),
+    ("Nova", D("1e800"), D(5), 0.0192, "nova", D(30), 3),
+    ("Pulsar", D("1e1200"), D(8), 0.0179, "pulsar", D(100), 5),
+    ("Quasar", D("1e1800"), D(12), 0.0167, "quasar", D(300), 8),
+    ("Kern", D("1e2500"), D(20), 0.0156, "kern", D(1000), 12),
 ]
 BASE_RINGS = 10          # so viele Ringe gibt es vor dem ersten Urknall
 
@@ -599,8 +602,12 @@ class Game:
             return ZERO
         return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
 
+    def ringe_verfuegbar(self) -> int:
+        """Ringe, die es bei dieser Anzahl Urknalls gibt (ohne Sperren durch Herausforderungen)."""
+        return sum(1 for d in RING_DEFS if d[6] <= self.urknalls)
+
     def max_rings(self) -> int:
-        n = len(self.rings) if self.urknalls else BASE_RINGS
+        n = self.ringe_verfuegbar()
         if self.karten().ringe_max:
             n = min(n, self.karten().ringe_max)
         if self.u_challenge == "einsamkeit":

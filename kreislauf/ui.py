@@ -18,10 +18,10 @@ from . import hilfe, numbers
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, farbe, titel
 from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
-    BASE_RINGS,
     PRESTIGE_MIN,
     PROMOTION_MIN,
     PROMOTIONS,
+    RING_DEFS,
     UNLOCK_LEVEL,
     Game,
     oeffne,
@@ -1044,8 +1044,11 @@ class App:
         n = len(frei)
         if n < g.max_rings():
             hinweis = f"   ? {g.rings[n].name}: gesperrt – {g.rings[n - 1].name} auf Level {UNLOCK_LEVEL} bringen"
-        elif n < (len(g.rings) if g.urknalls else BASE_RINGS):
+        elif n < g.ringe_verfuegbar():
             hinweis = "   ✕ weitere Ringe sind in dieser Herausforderung gesperrt"
+        elif g.urknalls and n < len(g.rings):
+            ab = RING_DEFS[n][6]
+            hinweis = f"   ? {g.rings[n].name}: erst ab {ab} Urknalls (×{plain(RING_DEFS[n][5])} Mult-Zuwachs)"
         first, count = self.scroll(y, bottom - (1 if hinweis else 0), len(frei))
         zeilen = frei[first:first + count]
         if "kopfstand" in g.karten():   # Malus „Kopfstand“

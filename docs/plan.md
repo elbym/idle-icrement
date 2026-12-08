@@ -60,6 +60,10 @@ spürbar schneller und bekommt neue Werkzeuge.
   Die Faktoren ändern wenig; die Wirkung kommt von den 6 weiteren Faktoren im
   Produkt der Ring-Mults (hoch Exponent). Durchläufe pendeln sich bei ~55 min ein.
   Hebel für langsamer: höhere Grundkosten, nicht kleinere Faktoren.
+- **Urknall-Ringe über Meilensteine** (2026-12-08): Feste Punkte-Kosten bremsten die
+  Ringe spät kaum (ein Prestige-Lauf dauert dann Sekunden). Jetzt gibt es Nebel ab 1,
+  Komet ab 2, Nova ab 3, Pulsar ab 5, Quasar ab 8 und Kern ab 12 Urknalls (Grundkosten
+  1e300 … 1e2500, Kostenfaktor 2 … 20). Referenz und Simulation stehen noch aus.
 - **Anteile der Formel im Verlauf** (2026-12-08, Spielstand Version 9):
   `Game.wirkung()` misst, wie viele Stellen jeder Teil zu den Punkten/s beiträgt
   (Kopfzeile färbt danach, Verlauf zeichnet die Anteile mit `f`). Aufgezeichnet wird
