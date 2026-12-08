@@ -74,6 +74,17 @@ spürbar schneller und bekommt neue Werkzeuge.
   einem Urknall setzt der Start wie bisher Ringe und Prestige zurück, danach den ganzen
   Urknall-Durchlauf (`_reset_urknall`, ohne Funken, Urknall-Zähler bleibt). So bleibt es
   ein ganzer Durchlauf mit Erschwernis. Ist der Urknall schon möglich, warnt die Bestätigung.
+- **Geduld wächst mit** (2026-12-08): Der Teil „Zeit“ war √(1 + Minuten) und spät
+  bedeutungslos (0,01 von ~3800 Stellen, Prestige alle paar Sekunden). Jetzt
+  max(√(1 + m), Prestige-Mult^(0,05 · log2(1 + m))). Simulation ab einem Stand nach dem
+  6. Urknall, 2 h, Auto-Prestige ×1e9, Auto-∞ ×100, Auto-Urknall ×1: Funken 315 → 1171
+  statt → 1025 (+14 %). Referenz-Bot (Prestige bei ×20) fast unverändert: Urknall 1–5 bei
+  8:27 / 12:54 / 14:57 / 16:31 / 17:56 statt 8:28 / 12:56 / 15:06 / 16:39 / 17:57.
+- **Automatik-Schwellen** (Simulation, gleicher Stand, 2 h): Auto-Urknall ×100 löst nie
+  aus, der Durchlauf steht bei ~1e7000 (Funken +0). ×2: ein Urknall, dann Stillstand
+  (+112). ×1: alle ~10 min ~60 Funken (+710). „Bei bester Funken-Rate“ löst sofort mit
+  6 Funken aus (+84). Auto-∞ ×1 statt ×100: +237 statt +710; Prestige ×1e3: +487,
+  ×1e30: +230. Funken wachsen linear, nicht exponentiell.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

@@ -148,6 +148,7 @@ PROMOTIONS = [
 PROMOTION_KEYS = [p[0] for p in PROMOTIONS]
 
 UP_BASE = D(1)
+GEDULD_POWER = 0.05     # Upgrade Geduld: Hochzahl je Verdopplung der Laufzeit (in Minuten + 1)
 LOG_INF_LIMIT = log10(INF_LIMIT)
 MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
@@ -552,7 +553,7 @@ class Game:
         gain *= w.gain
         p_mult = ONE
         if self.has("prestige_time"):
-            p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
+            p_mult = self.geduld()
         return Modifiers(
             gain=gain,
             speed=speed,
@@ -561,6 +562,12 @@ class Game:
             exp_add=exp_add,
             p_mult=p_mult,
         )
+
+    def geduld(self) -> D:
+        """Teil „Zeit“ (Upgrade Geduld): max(√(1 + m), Prestige-Mult^(GEDULD_POWER · log2(1 + m))),
+        m = Minuten des Prestige-Laufs. Früh zählt die Wurzel, später wächst er mit dem Prestige-Mult."""
+        m = 1 + self.run_time / 60
+        return max(D(repr(m ** 0.5)), self.p_mult ** D(repr(GEDULD_POWER * math.log2(m))))
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()

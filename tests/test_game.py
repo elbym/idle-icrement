@@ -6,7 +6,7 @@ import json
 
 from kreislauf.game import promotion_effects, PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
 from kreislauf.infinity import INF_LIMIT
-from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, plain
+from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, log10, plain
 
 
 class RingTests(unittest.TestCase):
@@ -1057,6 +1057,12 @@ class FormelTests(unittest.TestCase):
         self.assertEqual(text(g), "Punkte/s = (Ringe(Energie)·Prestige)^Exp·Runden/s")
         g.upgrades |= {"prestige_time"}
         self.assertEqual(text(g), "Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s")
+
+    def test_geduld_waechst_spaet_mit_dem_prestige_mult(self):
+        g = Game(p_mult=D(10), run_time=3 * 60.0)
+        self.assertAlmostEqual(float(g.geduld()), 2.0)                # früh: √(1 + 3)
+        g.p_mult = D("1e400")
+        self.assertAlmostEqual(float(log10(g.geduld())), 400 * 0.05 * 2, places=6)   # log2(4) = 2
 
     def test_formel_einfluss(self):
         from kreislauf.hilfe import formel
