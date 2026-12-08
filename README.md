@@ -94,6 +94,9 @@ In den einzelnen Ansichten:
   | ab 1e20 | `▒` | `░` | 75 s |
   | ab 1e100 | `░` | `▒` | 90 s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
+  Die Kopfzeile zeigt die Formel der Punkte/s mit den Teilen, die gerade wirken, z. B.
+  `Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s`. Ist die Zeile zu schmal
+  für Formel und Schatten-Vorsprung, entfällt der Vorsprung (er steht auch im Verlauf).
   Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
 - **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf
   gekauft wurden, desto schneller dreht er: ×1,5 bei 25 und 50 gekauften Leveln,

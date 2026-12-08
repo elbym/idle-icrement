@@ -36,6 +36,19 @@ from .urknall import MILESTONES, URKNALL_MIN
 SEITEN = ["Regeln", "Tasten", "Meilensteine", "Abzeichen"]
 DIALOG_TASTEN = "[Tab]/[←→] Seite  [1-4] Seite wählen  [↑↓] blättern  [Esc]/[q]/[?] schließen"
 
+def formel(g: Game) -> str:
+    """Formel der Punkte/s für die Kopfzeile, nur mit den Teilen, die schon wirken."""
+    teile = ["Ringe(Energie)" if g.gens_active() else "Ringe"]
+    if g.prestiges:
+        teile.append("Prestige")
+    if g.has("prestige_time"):
+        teile.append("Zeit")
+    basis = "·".join(teile)
+    if g.exponent() != 1:
+        basis = f"({basis})^Exp" if len(teile) > 1 else f"{basis}^Exp"
+    return f"Punkte/s = {basis}·Runden/s"
+
+
 Zeile = tuple[str, str]   # (Stil, Text); Stil: "h" Überschrift, "ok" erreicht, "dim" gedämpft, "" normal
 
 

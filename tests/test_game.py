@@ -916,3 +916,14 @@ class UrknallTest(unittest.TestCase):
         h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
         for k in ("funken", "funken_total", "urknalls", "nodes", "stars", "u_challenge", "u_challenges_done", "urknall_infs"):
             self.assertEqual(getattr(h, k), getattr(g, k), k)
+
+
+class FormelTests(unittest.TestCase):
+    def test_formel_zeigt_nur_freigeschaltete_teile(self):
+        from kreislauf.hilfe import formel
+        g = Game()
+        self.assertEqual(formel(g), "Punkte/s = Ringe·Runden/s")
+        g.prestiges, g.p_exp = 1, D("1.03")
+        self.assertEqual(formel(g), "Punkte/s = (Ringe·Prestige)^Exp·Runden/s")
+        g.upgrades |= {"gens", "prestige_time"}
+        self.assertEqual(formel(g), "Punkte/s = (Ringe(Energie)·Prestige·Zeit)^Exp·Runden/s")

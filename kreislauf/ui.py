@@ -640,10 +640,15 @@ class App:
         score = f"Punkte: {fmt(g.score)}  {rate}"
         x_score = max(18, w - len(score) - 2)
         self.put(0, x_score, score, bold)
+        x = 17
+        formel = hilfe.formel(g)
+        if x + len(formel) + 2 <= x_score:
+            x = self.put(0, x, formel, dim) + 3
         lead = self.shadow_lead()
-        if lead is not False and x_score > 50:
+        schatten = f"Schatten: {plain_lead(lead):<22}"
+        if lead is not False and x + len(schatten) + 2 <= x_score:
             attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
-            self.put(0, 20, f"Schatten: {plain_lead(lead):<22}", attr)
+            self.put(0, x, schatten, attr)
 
         # Zeile 1: Ansichten
         x = 1
