@@ -415,6 +415,7 @@ class Game:
     # nicht gespeichert: zusammengerechnete Wirkung der Karten (Schlüssel, Wirkung) und Änderungszähler
     _karten: tuple = field(default=((), None), repr=False, compare=False)
     _prestige_cache: tuple = field(default=(None, None), repr=False, compare=False)
+    _einkommen_cache: tuple = field(default=(None, None), repr=False, compare=False)
     _karten_version: int = field(default=0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -632,7 +633,12 @@ class Game:
         w = self.karten()
         if "doppelgaenger" in w:
             prod *= max(self.ring_mult(r) for r in self.rings)
-        return (prod * self.p_mult * mods.p_mult) ** self.exponent(mods) * w.punkte
+        # Die Potenz kostet ~100 µs. Das Bild rechnet sie mit demselben Stand, mit dem der
+        # nächste Tick beginnt: einmal rechnen, beim zweiten Mal nehmen.
+        key = (prod * self.p_mult * mods.p_mult, self.exponent(mods), w.punkte)
+        if self._einkommen_cache[0] != key:
+            self._einkommen_cache = (key, key[0] ** key[1] * key[2])
+        return self._einkommen_cache[1]
 
     def laps_per_second(self, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
