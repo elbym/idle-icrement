@@ -322,7 +322,13 @@ In den einzelnen Ansichten:
   8,5 Stunden, jeder weitere Durchlauf geht deutlich schneller.
 - **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
   auch offline mit. Sie entscheidet einmal pro Sekunde Spielzeit, unabhängig von der
-  Bildrate (`--fps`), also im selben Takt wie die Referenz-Strategie. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
+  Bildrate (`--fps`), also im selben Takt wie die Referenz-Strategie.
+  Unter der Liste zeigt ein Diagramm „Wer zündet zuerst?“ für Auto-Prestige,
+  -Beförderung, -Unendlichkeit und -Urknall die letzten 5 Minuten: wie nah jede an ihrer
+  Schwelle ist (in Stellen, bei mehreren Bedingungen die schwächste; 100 % = löst aus),
+  darunter Marken P/B/∞/U, wo eine gezündet hat. Bleibt z. B. Urknall flach, weil
+  Prestige vorher zurücksetzt, sieht man es dort. Gemessen wird nur, solange die Ansicht
+  offen ist (ab etwa 30 Zeilen Fensterhöhe). Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
   Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
   Unendlichkeit nicht verloren geht.
   Auto-Urknall löst aus, wenn der Urknall mindestens Faktor × so viele Funken bringt wie

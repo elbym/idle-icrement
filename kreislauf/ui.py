@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import curses
 import os
+from collections import deque
 import textwrap
 import time
 from itertools import groupby
@@ -102,6 +103,10 @@ SIDE_WINDOW = 2  # Diagramm rechts neben den Ansichten: letzte Stunde
 # Linienfarben der Teile der Formel im Verlauf (Reihenfolge wie in der Formel)
 FORMEL_FARBEN = {"Ringe": "orange", "Energie": "yellow", "Prestige": "green", "Zeit": "cyan",
                  "Exp": "purple", "Runden/s": "blue"}
+# Diagramm unter der Automatik-Liste: Nummer, Name, Farbe, Marke beim Zünden
+AUTO_KURVEN = {"prestige": ("3", "Prestige", "green", "P"), "promote": ("4", "Beförderung", "yellow", "B"),
+               "infinity": ("5", "Unendlichkeit", "purple", "∞"), "urknall": ("6", "Urknall", "orange", "U")}
+AUTO_FENSTER = 300   # s: so weit reicht das Diagramm zurück
 EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G", "urknall": "U"}
 
 # key, Name, zugehöriges Upgrade
@@ -144,6 +149,7 @@ class App:
         self._ring_halt: tuple = ({}, 0.0)
         self._ring_lauf = 0.0
         self.mods = None  # Modifiers des laufenden Bilds (setzt draw)
+        self._auto_cache: tuple = ((), [])  # (Schlüssel, Zeichenbefehle) des Automatik-Diagramms
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -718,6 +724,11 @@ class App:
         scr.erase()
         h, w = scr.getmaxyx()
         self.mods = mods = g.modifiers()   # einmal pro Bild; draw ändert das Spiel nicht
+        # Füllstände der Automatiken nur messen, solange ihre Ansicht offen ist
+        if self.view != "automatik":
+            g.auto_verlauf = None
+        elif g.auto_verlauf is None:
+            g.auto_verlauf = deque(maxlen=AUTO_FENSTER + 10)
         bold = curses.A_BOLD
         dim = curses.A_DIM
 
@@ -1308,6 +1319,57 @@ class App:
                 y += 1
                 self.put(y, x + 2, status[0], status[1])
             y += 1
+        if bottom - y >= 8:
+            self.draw_auto_kurven(y + 1, bottom)
+
+    def draw_auto_kurven(self, top: int, bottom: int) -> None:
+        """Füllstand der zurücksetzenden Automatiken über die letzten Minuten (100 % = löst aus)."""
+        verlauf = self.game.auto_verlauf
+        if not verlauf:
+            self.put(top, 1, "Wer zündet zuerst? Das Diagramm misst ab jetzt einmal pro Sekunde …", curses.A_DIM)
+            return
+        arten = [a for a in AUTO_KURVEN if a in verlauf[-1][1]]
+        if not arten:
+            return
+        width = self.width()
+        key = (top, bottom, width, verlauf[-1][0], tuple(arten))
+        if self._auto_cache[0] != key:   # neue Messung nur einmal pro Sekunde
+            self._auto_cache = (key, self._auto_kurven_ops(top, bottom, width, arten))
+        for args in self._auto_cache[1]:
+            self.put(*args)
+
+    def _auto_kurven_ops(self, top: int, bottom: int, width: int, arten: list[str]) -> list[tuple]:
+        dim, bold = curses.A_DIM, curses.A_BOLD
+        verlauf = self.game.auto_verlauf
+        ops = [(top, 1, "Wer zündet zuerst? 100 % = löst aus (Nähe zur Schwelle in Stellen; "
+                        "gleichzeitig: Urknall vor ∞ vor Bef. vor Prestige)", dim)]
+        x = 1
+        for a in arten:
+            nr, name, farbe, marke = AUTO_KURVEN[a]
+            text = f"⣿ {nr} {name} ({marke})"
+            ops.append((top + 1, x, text, self.color(farbe) | bold))
+            x += len(text) + 3
+        t1 = verlauf[-1][0]
+        t0 = t1 - AUTO_FENSTER
+        left, cw, ch = 10, max(10, width - 12), bottom - top - 5
+        series = [interpolate([(t, min(1.0, max(0.0, s.get(a, 0.0)))) for t, s, _ in verlauf]) for a in arten]
+        for r, row in enumerate(plot(series, cw, ch, t0, t1, 0.0, 1.03)):
+            c = 0
+            for owner, run in groupby(row, key=lambda cell: cell[1]):
+                text = "".join(char for char, _ in run)
+                if owner >= 0:
+                    ops.append((top + 2 + r, left + c, text, self.color(AUTO_KURVEN[arten[owner]][2]) | bold))
+                c += len(text)
+        for v in (0, 50, 100):
+            ops.append((top + 2 + round((1 - v / 103) * (ch - 1)), 1, f"{v:>5} % ┤", dim))
+        ops.append((top + 2 + ch, left - 1, "└" + "─" * cw, dim))
+        for t, _, gezuendet in verlauf:
+            if gezuendet in AUTO_KURVEN and t >= t0:
+                _, _, farbe, marke = AUTO_KURVEN[gezuendet]
+                ops.append((top + 3 + ch, left + int((cw - 1) * (t - t0) / AUTO_FENSTER), marke, self.color(farbe) | bold))
+        ops.append((top + 4 + ch, left, f"vor {AUTO_FENSTER // 60} min", dim))
+        ops.append((top + 4 + ch, left + cw - 5, "jetzt", dim))
+        return ops
 
     def _schwelle(self, art: str, runde: int, gain, need, moeglich: bool, einheit: str) -> tuple[str, int, bool]:
         """Stand einer Automatik-Schwelle: (Text, Farbe, kaum erreichbar).

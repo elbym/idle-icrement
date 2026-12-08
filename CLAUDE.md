@@ -72,16 +72,20 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
   mit `f`). Neue Boni, die einen eigenen Teil der Formel bilden, dort ergänzen. Der
   Verlauf (`wirkung_verlauf`) speichert Minutenmittel, abgetastet in `tick` einmal
   pro Sekunde.
+- Diagramm „Wer zündet zuerst?“ (Ansicht Automatik): `tick` misst im Automatik-Takt
+  `auto_fuellstand()` vor `automate()`, aber nur, wenn `auto_verlauf` eine deque ist. Die
+  setzt `draw()` nur, solange die Ansicht „Automatik“ offen ist (sonst None, kein Aufwand).
 - Abzeichen: `tick` ruft höchstens einmal pro Sekunde `pruefe_abzeichen()`; Stufen
   steigen nur (`vergib_abzeichen`), kein `_reset_*` fasst `abzeichen` an. Neue
   Abzeichen landen in `neue_abzeichen` (nicht gespeichert), die UI meldet sie.
 
 ## Harte Regeln
 
-1. **Wenig CPU.** Ziel unter 1 % bei voller Automatik, das Ziel bleibt. Stand
-   2026-12-08 (Urknall 11, 15 Ringe, Prestige alle ~5 s, 120 Spalten, 4 Bilder/s):
-   ~2,9 % (vorher 4,5 %; davon jetzt ~70 % in `draw()`); eine leere curses-Schleife mit ähnlich viel Text kostet
-   allein ~0,6 %. Die Hauptschleife blockiert in `getch()` mit Timeout; nichts darf
+1. **Wenig CPU.** Richtwert unter 1 %; im Spätspiel sind 2–4 % in Ordnung (Entscheidung
+   des Nutzers 2026-12-08, nicht übertreiben). Stand 2026-12-08 bei 4 Bildern/s, 120
+   Spalten: neues Spiel ~0,6 %, nach 3 h ~1,6 %, Urknall 11 mit 15 Ringen ~2,7 % (vorher
+   4,5 %; jetzt ~70 % in `draw()`); eine leere curses-Schleife mit ähnlich viel Text
+   kostet allein ~0,6 %. Die Hauptschleife blockiert in `getch()` mit Timeout; nichts darf
    pro Bild teuer werden (keine Schleifen über den ganzen Verlauf, keine Simulation
    im UI). Rechnungen **einmal** machen und weitergeben statt mehrfach (z. B.
    `mods` einmal pro Bild in `draw()`, Käufe in Paketen). Teuer sind vor allem

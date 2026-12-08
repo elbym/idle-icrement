@@ -161,6 +161,7 @@ LOG_INF_LIMIT = log10(INF_LIMIT)
 MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
 AUTO_TAKT = 1.0   # s Spielzeit: so oft entscheidet die Automatik (wie der Referenz-Bot), unabhängig von der Bildrate
+AUTO_RESETS = ("prestige", "promote", "infinity", "urknall")   # Reihenfolge wie die Zähler in tick()
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
 
@@ -409,6 +410,9 @@ class Game:
     neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
     abzeichen_timer: float = field(default=0.0, repr=False, compare=False)
     auto_timer: float = field(default=0.0, repr=False, compare=False)
+    # nicht gespeichert: Füllstände der zurücksetzenden Automatiken je Takt (Zeit, {Art: Füllstand}, gezündet);
+    # nur wenn die Oberfläche eine deque einsetzt (Bot und Offline-Nachrechnen messen nicht)
+    auto_verlauf: object = field(default=None, repr=False, compare=False)
     # nicht gespeichert: Summe der Anteile seit dem letzten Verlaufswert (eine Stichprobe pro Sekunde)
     wirkung_summe: dict = field(default_factory=dict, repr=False, compare=False)
     wirkung_n: int = field(default=0, repr=False, compare=False)
@@ -727,7 +731,15 @@ class Game:
         self.auto_timer += dt
         if self.auto_timer >= AUTO_TAKT:
             self.auto_timer = (self.auto_timer - AUTO_TAKT) % AUTO_TAKT
-            self.automate()
+            if self.auto_verlauf is None:
+                self.automate()
+            else:
+                stand = self.auto_fuellstand()   # vor der Entscheidung: zeigt die Spitze beim Zünden
+                vorher = (self.prestiges, self.promotions, self.infinities, self.urknalls)
+                self.automate()
+                nachher = (self.prestiges, self.promotions, self.infinities, self.urknalls)
+                gezuendet = next((k for k, a, b in zip(AUTO_RESETS, vorher, nachher) if b > a), None)
+                self.auto_verlauf.append((self.total_time, stand, gezuendet))
         self.abzeichen_timer += echt
         if self.abzeichen_timer >= 1.0:  # Abzeichen, Anteile und Karten höchstens einmal pro Sekunde
             self.abzeichen_timer = 0.0
@@ -864,6 +876,36 @@ class Game:
             self.ascend_all()
         if self.auto_on("buy"):
             self.buy_all()
+
+    def auto_fuellstand(self) -> dict[str, float]:
+        """Wie nah jede eingeschaltete, zurücksetzende Automatik an ihrer Schwelle ist (≥ 1: löst aus).
+
+        In Stellen gemessen (log); bei mehreren Bedingungen zählt die schwächste. Nur für die Anzeige.
+        """
+        def anteil(gain, need) -> float:   # Stellen von gain / Stellen von need, ≥ 1 genau wenn gain ≥ need
+            return flog10(ONE + gain) / flog10(ONE + need) if need > 0 else 1.0
+
+        stand = {}
+        if self.auto_on("prestige"):
+            stand["prestige"] = min(anteil(self.score, PRESTIGE_MIN),
+                                    anteil(self.prestige_gain()[0], self.p_mult * D(repr(self.auto["prestige_factor"]))))
+        if self.auto_on("promote"):
+            if self.promotion_allowed():
+                levels = self.promo_levels()
+                key = min(PROMOTION_KEYS, key=lambda k: levels[k])
+                ziel = max(1, int(self.auto.get("promote_levels", 1)))
+                stand["promote"] = (math.log2(self.promo_xp[key] + self.promotion_xp_gain() + 1) - levels[key]) / ziel
+            else:
+                stand["promote"] = 0.0
+        if self.auto_on("infinity"):
+            f = anteil(self.score, INF_LIMIT)
+            if self.broken():
+                f = min(f, anteil(self.up_gain(), self.up * D(repr(self.auto.get("infinity_factor", 1.0)))))
+            stand["infinity"] = f
+        if self.auto_on("urknall"):
+            stand["urknall"] = 0.0 if not self.broken() else min(anteil(self.score, URKNALL_MIN),
+                                                                  anteil(self.funken_gain(), self.urknall_need()))
+        return stand
 
     def auto_infinity_ready(self) -> bool:
         """Vor dem Grenzbruch sofort, danach erst bei genug UP-Gewinn."""

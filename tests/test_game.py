@@ -1361,3 +1361,22 @@ class AutoUpgradeTests(unittest.TestCase):
         g.score = URKNALL_MIN
         g.urknall()
         self.assertIn("auto_upgrade", g.upgrades)
+
+
+class AutoFuellstandTests(unittest.TestCase):
+    def test_misst_nur_mit_verlauf_und_zeigt_zuenden(self):
+        from collections import deque
+        g = Game(score=D("1e12"), p_mult=D(2), upgrades={"auto_prestige"})
+        g.auto["prestige_factor"] = 2.0          # neuer Mult 8 ≥ 2 × 2: zündet
+        g.tick(1.0)
+        self.assertEqual(g.prestiges, 1)         # ohne deque: Automatik läuft, misst aber nicht
+        g = Game(score=D("1e12"), p_mult=D(2), upgrades={"auto_prestige"}, auto_verlauf=deque())
+        g.auto["prestige_factor"] = 2.0
+        g.tick(1.0)
+        (_, stand, gezuendet), = g.auto_verlauf
+        self.assertGreaterEqual(stand["prestige"], 1.0)
+        self.assertEqual(gezuendet, "prestige")
+        g.score, g.auto["prestige_factor"] = D("1e12"), 100.0   # 8 < 100 × 8: zündet nicht
+        g.tick(1.0)
+        self.assertLess(g.auto_verlauf[-1][1]["prestige"], 1.0)
+        self.assertIsNone(g.auto_verlauf[-1][2])

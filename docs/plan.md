@@ -218,6 +218,16 @@ Spiel live dadurch langsamer als vorher (etwa wie der Schatten). Offline (große
 Schritte) bleibt langsamer; Weg B (Ascensions an die Zeit koppeln) wäre eine
 Balance-Änderung mit neuer Referenz.
 
+## Diagramm „Wer zündet zuerst?“ (2026-12-08)
+
+Wunsch: sehen, welche zurücksetzende Automatik zuerst greift (z. B. „Funken kommen nie,
+weil Prestige und Unendlichkeit vorher zünden“). Umsetzung: `Game.auto_fuellstand()`
+gibt je eingeschalteter Automatik (Prestige, Beförderung, Unendlichkeit, Urknall) den
+Anteil der Stellen bis zur Schwelle (≥ 1 genau dann, wenn sie auslöst; mehrere
+Bedingungen: Minimum). `tick` misst im 1-s-Takt vor `automate()` und merkt, welche
+gezündet hat. Nur solange die Ansicht offen ist (Wunsch des Nutzers), nicht gespeichert.
+Anlass war ein Stand, bei dem Auto-Urknall auf ×100 stand und deshalb nie auslöste.
+
 ## Offene Ideen
 
 - **Prestige-Exponent schaukelt sich auf** (gefunden am 2026-12-08 an einem echten
