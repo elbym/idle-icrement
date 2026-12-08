@@ -1,0 +1,240 @@
+# Kreislauf Idle
+
+Ein Idle-/Incremental-Spiel für das Terminal: Farbige Ringe drehen Runden,
+jede Runde bringt Punkte und erhöht den Multiplikator des Rings. Die Zahlen
+wachsen weit über 1e308 hinaus.
+
+Das Spiel ist auf geringe CPU-Last ausgelegt: Es aktualisiert den Bildschirm nur
+4-mal pro Sekunde und schläft dazwischen (unter 1 % CPU, auch bei voller Automatik).
+
+## Starten
+
+Nötig ist nur Python 3.10 oder neuer, ohne zusätzliche Pakete. Unter Windows
+braucht es zusätzlich `pip install windows-curses`.
+
+```bash
+python3 -m kreislauf
+```
+
+Optionen:
+
+| Option | Bedeutung |
+|---|---|
+| `--fps N` | Bildschirm-Updates pro Sekunde (Standard 4; weniger = noch sparsamer) |
+| `--save PFAD` | Ort des Spielstands (Standard `~/.local/share/kreislauf-idle/save.json`) |
+| `--status` | Offline-Fortschritt verrechnen, Stand ausgeben, ohne Oberfläche beenden |
+| `--reset` | Spielstand löschen und neu beginnen |
+
+## Zahlendarstellung
+
+Damit beim Hochzählen nichts springt oder flackert, hat jede Zahl auf dem Bildschirm
+eine feste Breite von 12 Zeichen, und jede Stelle steht immer in derselben Spalte:
+
+```
+  1,000
+  0,100
+ 17,800
+999,999
+  1,000e   3
+  9,575e  47
+  1,798e 308
+  3,200e1512
+```
+
+3 Stellen vor dem Komma, 3 danach, ab 1000 die e-Schreibweise mit einem fest
+reservierten Exponentenfeld (bis e9999). Zeiten stehen als `Std:Min:Sek` ebenfalls an festen
+Plätzen. In Meldungstexten werden Zahlen kompakt geschrieben (`9,575e47`).
+
+## Steuerung
+
+In allen Ansichten:
+
+| Taste | Aktion |
+|---|---|
+| `Tab` / `Shift+Tab` | nächste / vorige Ansicht (neue Ansichten erscheinen, sobald sie freigeschaltet sind) |
+| `↑` `↓` | Eintrag wählen |
+| `b` | alles kaufen (immer das günstigste Level zuerst) |
+| `A` | Ascension für alle bereiten Ringe |
+| `p` | Prestige (zweimal drücken zum Bestätigen) |
+| `u` | Unendlichkeit (zweimal drücken zum Bestätigen) |
+| `k` | Urknall (zweimal drücken zum Bestätigen) |
+| `s` | speichern (zusätzlich automatisch alle 30 s und beim Beenden) |
+| `q` | speichern und beenden |
+
+In den einzelnen Ansichten:
+
+| Ansicht | Tasten |
+|---|---|
+| Ringe | `1`–`9`, `0` Ring wählen und ein Level kaufen · `Enter` ein Level kaufen · `m` maximal kaufen · `a` Ascension |
+| Beförderung | `1`–`4` Bonus wählen · `Enter` befördern (zweimal drücken) |
+| Upgrades | `Enter` Upgrade kaufen · `m` wiederholbares Upgrade maximal kaufen |
+| Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal kaufen |
+| Herausforderungen | `1`–`4` wählen · `Enter` starten (zweimal drücken) · `x` abbrechen |
+| Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) |
+| Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
+| Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
+| Automatik | `1`–`6` wählen · `Enter` an/aus · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
+
+## Spielprinzip
+
+- **Ringe:** Es gibt 10 Ringe von Rot bis Weiß. Jedes gekaufte Level macht einen
+  Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
+- **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
+  Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
+- **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf
+  gekauft wurden, desto schneller dreht er: ×1,5 bei 25 und 50 gekauften Leveln,
+  danach alle 100. Meilensteine bleiben bei einer Ascension erhalten und werden erst
+  beim Prestige zurückgesetzt.
+- **Ascension:** Bei der Level-Obergrenze (100, +10 je Ascension) fällt der Ring
+  auf Level 5 zurück. Dafür wächst sein Multiplikator pro Runde 10-mal schneller,
+  aber die Level werden teurer.
+- **Prestige** ist ab 1e10 Punkten möglich. Es setzt Punkte und Ringe zurück und
+  gibt dafür dauerhaft einen Multiplikator von `2^(log10(Punkte) − 9)` und einen
+  Exponenten von `1 + (log10(Punkte) − 9) / 130`.
+- **Beförderung** wird ab einem Prestige-Mult von ×1e8 freigeschaltet (aktueller
+  Mult oder der Mult, den das nächste Prestige bringen würde). Sie setzt Ringe, Punkte
+  **und** Prestige zurück und gibt `(P.Mult / 1e8) ^ 0,3` Erfahrung für **einen** von vier
+  dauerhaften Boni. Level L braucht insgesamt 2^L − 1 Erfahrung.
+
+  | Bonus | Wirkung |
+  |---|---|
+  | Ertrag | Mult-Zuwachs aller Ringe × (1 + 0,5 · L · V) |
+  | Tempo | Runden/s aller Ringe × (1 + 0,25 · √L · V) |
+  | Aufstiegskraft | Faktor pro Ascension: 10 + 0,3 · L^0,8 · V |
+  | Verstärker | V = 1 + 0,06 · √L, verstärkt die drei anderen |
+- **Unendlichkeit:** Bei 1.79e308 Punkten (2^1024) ist ein Durchlauf am Ende, die
+  Punkte wachsen nicht weiter. Mit `u` löst man die Unendlichkeit aus: Ringe und
+  Prestige werden zurückgesetzt. Beförderungs-Erfahrung, Generatoren und Energie
+  bleiben erhalten. Dafür gibt es **Unendlichkeits-Punkte (UP)**, 1 UP plus 1 UP je
+  geschaffter Herausforderung. Damit kauft man:
+  - **Upgrades** (19 Stück, teils mit Voraussetzungen): vor allem Automatisierung
+    (Auto-Kauf, Auto-Ascension, Auto-Prestige, Auto-Beförderung, Auto-Unendlichkeit),
+    dazu Exponent, Tempo, Aufstiegskraft und mehr.
+  - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1
+    und so weiter. Jeder Kauf verdoppelt die Leistung. Energie multipliziert den
+    Mult-Zuwachs aller Ringe mit `(1 + Energie)^0,4`.
+  - **Herausforderungen:** ein Durchlauf bis 1.79e308 mit Erschwernis (nur 5 Ringe,
+    keine Beförderungen, Level-Obergrenze 50, teurere Ringe). Jede geschaffte bringt
+    eine dauerhafte Belohnung und +1 UP pro Unendlichkeit.
+- **Grenzbruch** (letztes Upgrade, 1000 UP): Danach wachsen die Punkte über
+  1.79e308 hinaus, Unendlichkeit bleibt ab der Grenze jederzeit möglich. Je weiter man
+  darüber kommt, desto mehr UP gibt es: × `(log10(Punkte) / 308)³`, bei 1e616 also ×8.
+  Dazu kommen sechs **wiederholbare Upgrades** (↻ in der Upgrade-Ansicht), die man
+  beliebig oft kaufen kann; jeder Kauf macht den nächsten teurer, und der Aufschlag
+  wächst selbst mit:
+
+  | Upgrade | Wirkung je Stufe | Grundpreis |
+  |---|---|---|
+  | Ertrag+ | Mult-Zuwachs ×2 | 1000 UP |
+  | Tempo+ | Runden/s ×1,5 | 1000 UP |
+  | Generator+ | alle Generatoren ×2 | 1000 UP |
+  | Exponent+ | Exponent +0,005 | 1e4 UP |
+  | UP+ | UP-Gewinn ×2 | 1e4 UP |
+  | Energiefluss | Energie-Hochzahl +0,02 | 1e5 UP |
+
+  Für Prestige zählen Punkte über der Grenze nur gedämpft (die Wurzel der
+  zusätzlichen Stellen), damit sich das Wachstum nicht unbegrenzt aufschaukelt.
+  Auto-Unendlichkeit wartet nach dem Grenzbruch, bis der UP-Gewinn mindestens das
+  eingestellte Vielfache der vorhandenen UP erreicht (Standard ×1).
+- **Chronik und Schatten** (zwei Upgrades für 2 und 25 UP): Die Chronik schaltet die
+  Ansicht „Verlauf“ frei. Sie zeigt deinen Fortschritt als Kurve über die Spielzeit
+  (y-Achse logarithmisch, damit frühe und späte Phase gleich gut lesbar sind),
+  mit Marken für erstes Prestige (P), erste Beförderung (B), erste Unendlichkeit (∞),
+  alle Herausforderungen (H), Grenzbruch (G) und ersten Urknall (U). Aufgezeichnet wird von Anfang an,
+  auch vor dem Kauf.
+
+  Der **Fortschritt** ist ein einziger Wert, der nur steigt:
+  `Stellen des Punkte-Rekords + 50 × Stellen der verdienten UP + 500 × Stellen der verdienten Funken`.
+
+  Der **Schatten** legt die Kurve einer Referenz-Strategie daneben: ein Bot, der das
+  Spiel mit festen, guten Regeln spielt. Er ist nicht perfekt, man kann ihn schlagen.
+  In der Kopfzeile steht, wie weit du vor oder hinter ihm liegst (die Zeit, die der
+  Schatten für deinen jetzigen Fortschritt gebraucht hat, minus deine Spielzeit). Neben
+  der Kurve stehen die Wendepunkte im Vergleich. Nach einer Balance-Änderung wird die
+  Referenz mit `python3 tools/referenz.py` neu erzeugt (18 Stunden Spielzeit, dauert etwa 45 Minuten).
+- **Urknall** (Taste `k`, zweimal drücken): möglich ab 1e3000 Punkten nach dem
+  Grenzbruch. Setzt fast alles zurück, auch UP, Upgrades, wiederholbare Upgrades,
+  Generatoren, Herausforderungen und Beförderungen. Dafür gibt es **Funken**:
+  `3 × (Stellen / 3000)⁴`, also 3 bei 1e3000 und 48 bei 1e6000.
+
+  **Meilensteine** nach Anzahl der Urknalls:
+
+  | Urknalls | Belohnung |
+  |---|---|
+  | 1 | Automatik-Upgrades, Chronik und Schatten bleiben; die Hälfte der Beförderungs-Level bleibt |
+  | 2 | Start mit 100 UP nach jedem Urknall |
+  | 3 | 3. Konstellations-Platz |
+  | 5 | Herausforderungen bleiben geschafft |
+  | 8 | 4. Konstellations-Platz |
+  | 12 | 90 % der Beförderungs-Level bleiben erhalten |
+  | 20 | Grenzbruch bleibt gekauft |
+
+  **Funken-Baum** (Ansicht „Urknall“), Knoten mit Voraussetzungen:
+
+  | Knoten | Funken | Wirkung |
+  |---|---|---|
+  | Glut | 1 | Runden/s ×3 und Mult-Zuwachs ×3 |
+  | Erinnerung | 1 | beim Urknall bleiben drei Viertel der Beförderungs-Level |
+  | Nachglühen | 2 | UP-Gewinn ×3 |
+  | Funkenflug | 2 | Funken-Gewinn ×2 |
+  | Sternenstaub | 3 | +1 Konstellations-Platz |
+  | Uhrwerk | 3 | Auto-Urknall (in der Automatik-Ansicht) |
+  | Kernkraft | 5 | alle Generatoren ×100 |
+  | Tiefenzeit | 8 | Exponent +0,05 |
+  | Grenzgänger | 15 | Grenzbruch-Bonus ^3 → ^3,5 |
+  | Urfeuer | 25 | Mult-Zuwachs × (1 + Funken insgesamt) |
+  | Sternenstaub II | 50 | +1 Konstellations-Platz |
+
+  **Konstellationen** (Ansicht „Sterne“): dauerhafte Boni, aber nur so viele gleichzeitig,
+  wie es Plätze gibt (2 am Anfang, mehr durch Meilensteine, Funken-Baum und
+  „Einsamkeit“). Die Auswahl lässt sich nur bis zur ersten Unendlichkeit nach einem
+  Urknall ändern.
+
+  | Konstellation | Wirkung |
+  |---|---|
+  | Schmied | Kostenfaktor aller Ringe −0,03 |
+  | Läufer | Runden/s × (1 + Urknalls) |
+  | Sammler | Mult-Zuwachs × (1 + Funken insgesamt)^0,5 |
+  | Lehrer | +10 Level auf jeden Beförderungs-Bonus |
+  | Wächter | Herausforderungen zählen doppelt für UP |
+  | Dynamo | alle Generatoren ×1000 |
+  | Ausdauer | Prestige über der Grenze: Stellen^0,6 statt Wurzel |
+  | Schatz | UP × (1 + log10(1 + Funken insgesamt)) |
+
+  **Urknall-Herausforderungen:** ein ganzer Urknall-Durchlauf bis 1e3000 mit Erschwernis.
+  Starten lassen sie sich wie die Konstellationen nur bis zur ersten Unendlichkeit nach
+  einem Urknall; geschafft sind sie mit dem nächsten Urknall.
+
+  | Herausforderung | Erschwernis | Belohnung |
+  |---|---|---|
+  | Stillstand | keine Generatoren | Energie-Hochzahl +0,1 |
+  | Einsamkeit | nur die ersten 6 Ringe | +1 Konstellations-Platz |
+  | Gegenwind | Exponent ×0,8 | Exponent +0,05 |
+  | Gedächtnislos | Beförderungs-Boni wirken nicht | +5 Level auf jeden Beförderungs-Bonus |
+
+  In der Simulation (Referenz-Strategie) dauert der Weg zum ersten Urknall etwa
+  8,5 Stunden, jeder weitere Durchlauf geht deutlich schneller.
+- **Automatik** wird in der gleichnamigen Ansicht ein- und ausgeschaltet und läuft
+  auch offline mit. Auto-Prestige und Auto-Beförderung haben einstellbare Schwellen.
+  Steht der Durchlauf an der Grenze, setzt die Automatik nichts zurück, damit die
+  Unendlichkeit nicht verloren geht.
+- **Offline-Fortschritt:** Beim Start wird die Zeit seit dem letzten Speichern
+  nachgerechnet, höchstens 24 Stunden.
+
+## Ausbaustufen
+
+1. ✅ Ringe, Ascension, Prestige
+2. ✅ Meilensteine, Beförderung mit vier wählbaren Dauer-Boni
+3. ✅ Unendlichkeit: Upgrades, Automatisierung, Generator-Kette, Herausforderungen
+4. Weitere Ebene
+   - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
+   - Chronik und Schatten ✅
+   - 4b ✅ Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen
+
+Der Plan und die Entscheidungen dazu stehen in [docs/plan.md](docs/plan.md).
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```

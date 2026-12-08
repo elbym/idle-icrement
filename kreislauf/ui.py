@@ -1,0 +1,1014 @@
+"""Terminal-Oberfläche mit curses.
+
+Sparsam mit der CPU: Das Programm blockiert in ``getch()`` mit Zeitlimit
+(standardmäßig 4 Aktualisierungen pro Sekunde). Dazwischen schläft der
+Prozess. curses überträgt beim Neuzeichnen nur geänderte Zeichen.
+"""
+
+from __future__ import annotations
+
+import curses
+import time
+
+from .chronik import EVENTS, plain_lead, reference
+from .diagramm import interpolate, log_scale, log_series, log_ticks, plot
+from .game import (
+    PRESTIGE_MIN,
+    PROMOTION_MIN,
+    PROMOTIONS,
+    UNLOCK_LEVEL,
+    Game,
+    promotion_effects,
+    promotion_xp_for,
+)
+from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
+from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
+from .numbers import NUM_WIDTH, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
+
+AUTOSAVE_SECONDS = 30
+CONFIRM_SECONDS = 3
+TOP = 5  # erste Zeile des Inhaltsbereichs
+
+# Farbe -> (256-Farben-Code, Ersatz bei 8 Farben)
+COLORS = {
+    "red": (196, curses.COLOR_RED),
+    "orange": (208, curses.COLOR_YELLOW),
+    "yellow": (226, curses.COLOR_YELLOW),
+    "green": (46, curses.COLOR_GREEN),
+    "turquoise": (37, curses.COLOR_CYAN),
+    "cyan": (51, curses.COLOR_CYAN),
+    "blue": (33, curses.COLOR_BLUE),
+    "purple": (135, curses.COLOR_MAGENTA),
+    "pink": (213, curses.COLOR_MAGENTA),
+    "white": (255, curses.COLOR_WHITE),
+}
+
+GLOBAL_HELP = "[Tab] Ansicht  [b] alles kaufen  [A] alle Ascensions  [p] Prestige  [u] Unendlichkeit  [s] speichern  [q] beenden"
+GLOBAL_HELP_K = "[Tab] Ansicht  [b] alles kaufen  [A] Ascensions  [p] Prestige  [u] Unendlichkeit  [k] Urknall  [s] sichern  [q] Ende"
+
+# key, Titel, Hilfezeile
+VIEWS = [
+    ("ringe", "Ringe", "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [a] Ascension"),
+    ("befoerderung", "Beförderung", "[1-4]/[↑↓] Bonus wählen  [Enter] befördern (2× drücken)"),
+    ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen"),
+    ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
+    ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
+    ("automatik", "Automatik", "[1-6]/[↑↓] wählen  [Enter] an/aus  [+]/[-] Einstellung ändern"),
+    ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)"),
+    ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
+    ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
+]
+# Kurznamen, wenn die Reiter-Leiste nicht in die Zeile passt
+VIEW_SHORT = {
+    "ringe": "Ringe", "befoerderung": "Bef.", "upgrades": "Upgr.", "generatoren": "Gen.",
+    "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "sterne": "Sterne",
+}
+VIEW_TITLES = {k: t for k, t, _ in VIEWS}
+VIEW_HELP = {k: h for k, _, h in VIEWS}
+
+PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9]
+INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
+
+# Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
+WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
+EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G", "urknall": "U"}
+
+# key, Name, zugehöriges Upgrade
+AUTOMATIONS = [
+    ("buy", "Auto-Kauf", "auto_buy"),
+    ("asc", "Auto-Ascension", "auto_asc"),
+    ("prestige", "Auto-Prestige", "auto_prestige"),
+    ("promote", "Auto-Beförderung", "auto_promote"),
+    ("infinity", "Auto-Unendlichkeit", "auto_infinity"),
+    ("urknall", "Auto-Urknall", "uhrwerk"),
+]
+
+
+def requirement_name(key: str) -> str:
+    """Name eines Upgrades oder Funken-Knotens."""
+    if key in UPGRADE_BY_KEY:
+        return f"Upgrade „{UPGRADE_BY_KEY[key].name}“"
+    return f"Funken-Knoten „{NODE_BY_KEY[key].name}“"
+
+
+class App:
+    def __init__(self, stdscr, game: Game, save_path: str, fps: float, message: str = ""):
+        self.scr = stdscr
+        self.game = game
+        self.save_path = save_path
+        self.fps = max(0.5, min(fps, 30.0))
+        self.view = "ringe"
+        self.sel = {k: 0 for k, _, _ in VIEWS}  # Auswahl je Ansicht
+        self.message = message
+        self.message_until = time.monotonic() + 8 if message else 0.0
+        self.confirm_action = ""
+        self.confirm_until = 0.0
+        self.pairs: dict[str, int] = {}
+        self.window = 0  # Index in WINDOWS
+        self._init_curses()
+
+    # --- Setup ------------------------------------------------------------
+    def _init_curses(self) -> None:
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        self.scr.keypad(True)
+        self.scr.timeout(int(1000 / self.fps))
+        if curses.has_colors():
+            curses.start_color()
+            try:
+                curses.use_default_colors()
+                bg = -1
+            except curses.error:
+                bg = curses.COLOR_BLACK
+            many = curses.COLORS >= 256
+            for i, (name, (c256, c8)) in enumerate(COLORS.items(), start=1):
+                curses.init_pair(i, c256 if many else c8, bg)
+                self.pairs[name] = curses.color_pair(i)
+            base = len(COLORS) + 1
+            curses.init_pair(base, curses.COLOR_GREEN, bg)
+            curses.init_pair(base + 1, curses.COLOR_YELLOW, bg)
+            curses.init_pair(base + 2, curses.COLOR_MAGENTA, bg)
+            self.pairs["ok"] = curses.color_pair(base)
+            self.pairs["warn"] = curses.color_pair(base + 1)
+            self.pairs["inf"] = curses.color_pair(base + 2)
+
+    def color(self, name: str) -> int:
+        return self.pairs.get(name, 0)
+
+    def flash(self, text: str, seconds: float = 4) -> None:
+        self.message = text
+        self.message_until = time.monotonic() + seconds
+
+    # --- Hauptschleife ------------------------------------------------------
+    def run(self) -> None:
+        last = time.monotonic()
+        last_save = last
+        while True:
+            now = time.monotonic()
+            before = (self.game.infinities, self.game.up)
+            self.game.tick(now - last)
+            last = now
+            if self.game.infinities > before[0]:
+                n = self.game.infinities - before[0]
+                self.flash(f"∞ Unendlichkeit erreicht ({n}×)! Jetzt {plain(self.game.up)} UP", 6)
+            if now - last_save >= AUTOSAVE_SECONDS:
+                self.save()
+                last_save = now
+            self.draw()
+            key = self.scr.getch()  # blockiert bis Taste oder Zeitlimit
+            if key == -1:
+                continue
+            if not self.handle(key):
+                break
+        self.save()
+
+    def save(self) -> None:
+        try:
+            self.game.save(self.save_path)
+        except OSError as e:
+            self.flash(f"Speichern fehlgeschlagen: {e}", 8)
+
+    # --- Ansichten ------------------------------------------------------------
+    def visible_views(self) -> list[str]:
+        g = self.game
+        views = ["ringe"]
+        if g.promotion_unlocked():
+            views.append("befoerderung")
+        if g.infinity_unlocked():
+            views.append("upgrades")
+        if g.has("gens"):
+            views.append("generatoren")
+        if g.has("challenges"):
+            views.append("herausforderungen")
+        if any(g.has(u) for _, _, u in AUTOMATIONS):
+            views.append("automatik")
+        if g.has("chronik"):
+            views.append("verlauf")
+        if g.urknall_unlocked():
+            views.append("urknall")
+        if g.urknalls > 0:
+            views.append("sterne")
+        return views
+
+    def switch_view(self, step: int) -> None:
+        views = self.visible_views()
+        if len(views) == 1:
+            self.flash(f"Weitere Ansichten gibt es ab Prestige-Mult ×{plain(PROMOTION_MIN)}")
+            return
+        i = views.index(self.view) if self.view in views else 0
+        self.view = views[(i + step) % len(views)]
+
+    def view_size(self) -> int:
+        """Anzahl wählbarer Zeilen in der aktuellen Ansicht."""
+        return {
+            "ringe": len(self.game.unlocked_rings()),
+            "befoerderung": len(PROMOTIONS),
+            "upgrades": len(UPGRADES) + (len(REBUYS) if self.game.broken() else 0),
+            "generatoren": len(self.game.gens),
+            "herausforderungen": len(CHALLENGES),
+            "automatik": len(AUTOMATIONS),
+            "verlauf": 1,
+            "urknall": len(NODES) + len(U_CHALLENGES),
+            "sterne": len(STARS),
+        }[self.view]
+
+    # --- Eingabe ----------------------------------------------------------
+    def handle(self, key: int) -> bool:
+        g = self.game
+        if key in (ord("q"), ord("Q")):
+            return False
+        if key == ord("\t"):
+            self.switch_view(1)
+        elif key == curses.KEY_BTAB:
+            self.switch_view(-1)
+        elif key in (ord("p"), ord("P")):
+            self._prestige()
+        elif key in (ord("u"), ord("U")):
+            self._infinity()
+        elif key in (ord("k"), ord("K")):
+            self._urknall()
+        elif key in (ord("s"), ord("S")):
+            self.save()
+            self.flash("Gespeichert")
+        elif key == ord("b"):
+            n = g.buy_all()
+            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
+        elif key == ord("A"):
+            n = g.ascend_all()
+            self.flash(f"{n} Ring(e) aufgestiegen" if n else "Kein Ring bereit")
+        elif key in (curses.KEY_UP, ord("k")):
+            self.sel[self.view] = (self.sel[self.view] - 1) % self.view_size()
+        elif key in (curses.KEY_DOWN, ord("j")):
+            self.sel[self.view] = (self.sel[self.view] + 1) % self.view_size()
+        else:
+            getattr(self, "_key_" + self.view)(key)
+        self.sel[self.view] = max(0, min(self.sel[self.view], self.view_size() - 1))
+        return True
+
+    def _number(self, key: int) -> int | None:
+        """Zifferntaste -> Index (1 -> 0, …, 0 -> 9)."""
+        if ord("0") <= key <= ord("9"):
+            i = (key - ord("1")) % 10
+            if i < self.view_size():
+                return i
+        return None
+
+    @staticmethod
+    def _enter(key: int) -> bool:
+        return key in (10, 13, curses.KEY_ENTER, ord(" "))
+
+    def _confirmed(self, action: str, text: str) -> bool:
+        """True beim zweiten Druck innerhalb von CONFIRM_SECONDS."""
+        now = time.monotonic()
+        if self.confirm_action == action and now <= self.confirm_until:
+            self.confirm_action = ""
+            return True
+        self.confirm_action = action
+        self.confirm_until = now + CONFIRM_SECONDS
+        self.flash(text, CONFIRM_SECONDS)
+        return False
+
+    # Ringe
+    def _key_ringe(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["ringe"] = i
+            self._buy_ring(i)
+        elif self._enter(key):
+            self._buy_ring(self.sel["ringe"])
+        elif key == ord("m"):
+            n = g.buy_max(self.sel["ringe"])
+            self.flash(f"{n} Level gekauft" if n else "Nicht genug Punkte")
+        elif key == ord("a"):
+            r = g.rings[self.sel["ringe"]]
+            if g.ascend(r.index):
+                self.flash(f"{r.name} aufgestiegen! Ascension {r.asc}")
+            else:
+                self.flash(f"{r.name} braucht Level {r.cap} für die Ascension")
+
+    def _buy_ring(self, i: int) -> None:
+        g = self.game
+        r = g.rings[i]
+        if g.buy(i):
+            return
+        if r.at_cap:
+            self.flash(f"{r.name} ist am Limit – [a] für Ascension")
+        else:
+            self.flash(f"Nicht genug Punkte ({plain(r.cost)} benötigt)")
+
+    # Beförderung
+    def _key_befoerderung(self, key: int) -> None:
+        i = self._number(key)
+        if i is not None:
+            self.sel["befoerderung"] = i
+        elif self._enter(key):
+            self._promote(PROMOTIONS[self.sel["befoerderung"]][0])
+
+    def _promote(self, key: str) -> None:
+        g = self.game
+        name = {k: n for k, n, _ in PROMOTIONS}[key]
+        if not g.can_promote(key):
+            gain = g.promotion_xp_gain()
+            if not g.promotion_allowed():
+                self.flash("In dieser Herausforderung sind Beförderungen gesperrt")
+            elif gain == 0:
+                self.flash(f"Beförderung erst ab Prestige-Mult ×{plain(PROMOTION_MIN)}")
+            else:
+                self.flash(f"+{plain_int(gain)} Erfahrung reicht noch nicht für das nächste Level von {name}")
+            return
+        if not self._confirmed("promote:" + key, f"Nochmal [Enter]: Beförderung für {name} (setzt Ringe und Prestige zurück)"):
+            return
+        before, after = g.promotion_preview(key)
+        g.promote(key)
+        self.sel["ringe"] = 0
+        self.save()
+        self.flash(f"Beförderung! {name}: Level {before} → {after}")
+
+    # Upgrades
+    def _key_upgrades(self, key: int) -> None:
+        g = self.game
+        i = self.sel["upgrades"]
+        if i >= len(UPGRADES):
+            self._key_rebuy(key, REBUYS[i - len(UPGRADES)])
+            return
+        if not self._enter(key):
+            return
+        u = UPGRADES[i]
+        if u.key in g.upgrades:
+            self.flash(f"{u.name} ist schon gekauft")
+        elif not all(r in g.upgrades for r in u.requires):
+            names = ", ".join(UPGRADE_BY_KEY[r].name for r in u.requires)
+            self.flash(f"{u.name} braucht zuerst: {names}")
+        elif not g.buy_upgrade(u.key):
+            self.flash(f"Nicht genug UP ({plain(u.cost)} benötigt)")
+        else:
+            self.flash(f"{u.name} gekauft!")
+
+    def _key_rebuy(self, key: int, rb) -> None:
+        g = self.game
+        if self._enter(key):
+            if g.buy_rebuy(rb.key):
+                self.flash(f"{rb.name} gekauft – jetzt Stufe {g.rebuy[rb.key]}")
+            else:
+                self.flash(f"Nicht genug UP ({plain(g.rebuy_cost(rb.key))} benötigt)")
+        elif key == ord("m"):
+            n = 0
+            while g.buy_rebuy(rb.key):
+                n += 1
+            self.flash(f"{rb.name}: {n}× gekauft" if n else "Nicht genug UP")
+
+    # Generatoren
+    def _key_generatoren(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["generatoren"] = i
+        elif self._enter(key):
+            gen = g.gens[self.sel["generatoren"]]
+            if not g.buy_generator(gen.index):
+                self.flash(f"Nicht genug UP ({plain(gen.cost)} benötigt)")
+        elif key == ord("m"):
+            n = 0
+            while g.buy_generator(self.sel["generatoren"]):
+                n += 1
+            self.flash(f"{n} gekauft" if n else "Nicht genug UP")
+
+    # Herausforderungen
+    def _key_herausforderungen(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["herausforderungen"] = i
+        elif self._enter(key):
+            c = CHALLENGES[self.sel["herausforderungen"]]
+            if g.challenge:
+                self.flash("Es läuft schon eine Herausforderung – [x] bricht sie ab")
+            elif self._confirmed("challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
+                g.start_challenge(c.key)
+                self.sel["ringe"] = 0
+                self.flash(f"Herausforderung „{c.name}“ läuft: Erreiche {plain(INF_LIMIT)} Punkte")
+        elif key in (ord("x"), ord("X")):
+            if not g.challenge:
+                self.flash("Keine Herausforderung aktiv")
+            elif self._confirmed("abort", "Nochmal [x]: Herausforderung abbrechen (setzt Ringe und Prestige zurück)"):
+                g.abort_challenge()
+                self.flash("Herausforderung abgebrochen")
+
+    # Automatik
+    def _key_automatik(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["automatik"] = i
+            return
+        name, title, upgrade = AUTOMATIONS[self.sel["automatik"]]
+        if not g.has(upgrade):
+            if self._enter(key) or key in (ord("+"), ord("-")):
+                self.flash(f"{title} braucht {requirement_name(upgrade)}")
+            return
+        if self._enter(key):
+            g.auto[name] = not g.auto.get(name)
+        elif key in (ord("+"), ord("-")):
+            step = 1 if key == ord("+") else -1
+            if name == "prestige":
+                cur = g.auto["prestige_factor"]
+                idx = min(range(len(PRESTIGE_FACTORS)), key=lambda j: abs(PRESTIGE_FACTORS[j] - cur))
+                idx = max(0, min(len(PRESTIGE_FACTORS) - 1, idx + step))
+                g.auto["prestige_factor"] = PRESTIGE_FACTORS[idx]
+            elif name == "promote":
+                g.auto["promote_levels"] = max(1, min(20, int(g.auto["promote_levels"]) + step))
+            elif name == "infinity" and g.broken():
+                cur = g.auto["infinity_factor"]
+                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
+                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
+                g.auto["infinity_factor"] = INFINITY_FACTORS[idx]
+            elif name == "urknall":
+                cur = g.auto["urknall_factor"]
+                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
+                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
+                g.auto["urknall_factor"] = INFINITY_FACTORS[idx]
+
+    # Urknall
+    def _key_urknall(self, key: int) -> None:
+        g = self.game
+        i = self.sel["urknall"]
+        if key in (ord("x"), ord("X")):
+            if not g.u_challenge:
+                self.flash("Keine Urknall-Herausforderung aktiv")
+            elif self._confirmed("u_abort", "Nochmal [x]: Urknall-Herausforderung abbrechen (der Durchlauf läuft normal weiter)"):
+                g.abort_u_challenge()
+                self.flash("Urknall-Herausforderung abgebrochen")
+            return
+        if not self._enter(key):
+            return
+        if i < len(NODES):
+            n = NODES[i]
+            if n.key in g.nodes:
+                self.flash(f"{n.name} ist schon gekauft")
+            elif not all(r in g.nodes for r in n.requires):
+                self.flash(f"{n.name} braucht zuerst: " + ", ".join(NODE_BY_KEY[r].name for r in n.requires))
+            elif not g.buy_node(n.key):
+                self.flash(f"Nicht genug Funken ({plain(n.cost)} benötigt)")
+            else:
+                self.flash(f"{n.name} gekauft!")
+            return
+        c = U_CHALLENGES[i - len(NODES)]
+        if g.u_challenge:
+            self.flash("Es läuft schon eine Urknall-Herausforderung – [x] bricht sie ab")
+        elif not g.stars_editable():
+            self.flash("Urknall-Herausforderungen nur bis zur ersten Unendlichkeit nach einem Urknall")
+        elif self._confirmed("u_challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
+            g.start_u_challenge(c.key)
+            self.flash(f"„{c.name}“ läuft: Erreiche {plain(URKNALL_MIN)} Punkte und löse den Urknall aus")
+
+    # Sterne
+    def _key_sterne(self, key: int) -> None:
+        g = self.game
+        i = self._number(key)
+        if i is not None:
+            self.sel["sterne"] = i
+            return
+        if not self._enter(key):
+            return
+        st = STARS[self.sel["sterne"]]
+        if not g.stars_editable():
+            self.flash("Konstellationen sind bis zum nächsten Urknall festgelegt")
+        elif st.key not in g.stars and len(g.stars) >= g.slots():
+            self.flash(f"Alle {g.slots()} Plätze belegt – erst eine andere Konstellation abwählen")
+        else:
+            g.toggle_star(st.key)
+
+    # Globale Aktionen
+    def _prestige(self) -> None:
+        g = self.game
+        if not g.can_prestige():
+            if g.score < PRESTIGE_MIN:
+                self.flash(f"Prestige erst ab {plain(PRESTIGE_MIN)} Punkten")
+            else:
+                self.flash("Prestige würde dir gerade nichts bringen")
+            return
+        if not self._confirmed("prestige", "Nochmal [p] drücken, um Prestige auszulösen (setzt Ringe zurück)"):
+            return
+        g.prestige()
+        self.sel["ringe"] = 0
+        self.save()
+        self.flash(f"Prestige! Jetzt ×{plain(g.p_mult)} ^{fmt_exp(g.p_exp)}")
+
+    def _infinity(self) -> None:
+        g = self.game
+        if not g.can_infinity():
+            self.flash(f"Unendlichkeit erst bei {plain(INF_LIMIT)} Punkten")
+            return
+        if not self._confirmed("infinity", "Nochmal [u]: Unendlichkeit auslösen (setzt Ringe und Prestige zurück)"):
+            return
+        challenge = g.challenge
+        gain = g.infinity()
+        self.sel["ringe"] = 0
+        self.save()
+        extra = f" Herausforderung „{CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
+        self.flash(f"∞ Unendlichkeit! +{plain(gain)} UP.{extra}", 6)
+
+    def _urknall(self) -> None:
+        g = self.game
+        if not g.can_urknall():
+            if g.broken():
+                self.flash(f"Urknall erst ab {plain(URKNALL_MIN)} Punkten")
+            else:
+                self.flash("Urknall erst nach dem Grenzbruch")
+            return
+        if not self._confirmed("urknall", "Nochmal [k]: URKNALL (setzt auch UP, Upgrades und Beförderungen zurück)"):
+            return
+        challenge = g.u_challenge
+        gain = g.urknall()
+        self.sel["ringe"] = 0
+        self.view = "sterne" if "sterne" in self.visible_views() else self.view
+        self.save()
+        extra = f" „{U_CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
+        self.flash(f"✦ URKNALL! +{plain(gain)} Funken. Wähle jetzt deine Konstellationen.{extra}", 8)
+
+    # --- Zeichnen -----------------------------------------------------------
+    def put(self, y: int, x: int, text: str, attr: int = 0) -> int:
+        """Schreibt abgeschnitten; gibt die neue x-Position zurück."""
+        h, w = self.scr.getmaxyx()
+        if y >= h or x >= w - 1 or y < 0:
+            return x
+        text = text[: w - 1 - x]
+        try:
+            self.scr.addstr(y, x, text, attr)
+        except curses.error:
+            pass
+        return x + len(text)
+
+    def draw(self) -> None:
+        g = self.game
+        scr = self.scr
+        scr.erase()
+        h, w = scr.getmaxyx()
+        bold = curses.A_BOLD
+        dim = curses.A_DIM
+
+        # Zeile 0: Titel und Punkte
+        self.put(0, 1, "KREISLAUF IDLE", bold)
+        if g.can_infinity() and not g.broken():
+            rate = f"{'(Grenze erreicht)':<{NUM_WIDTH + 4}}"
+        else:
+            rate = f"(+{fmt(g.income_per_second())}/s)"
+        score = f"Punkte: {fmt(g.score)}  {rate}"
+        x_score = max(18, w - len(score) - 2)
+        self.put(0, x_score, score, bold)
+        lead = self.shadow_lead()
+        if lead is not False and x_score > 50:
+            attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
+            self.put(0, 20, f"Schatten: {plain_lead(lead):<22}", attr)
+
+        # Zeile 1: Ansichten
+        x = 1
+        views = self.visible_views()
+        titles = VIEW_TITLES
+        if sum(len(VIEW_TITLES[v]) + 3 for v in views) > w - 2:
+            titles = VIEW_SHORT
+        for v in views:
+            attr = bold | curses.A_REVERSE if v == self.view else dim
+            x = self.put(1, x, f" {titles[v]} ", attr) + 1
+
+        # Zeile 2: Prestige / Unendlichkeit
+        x = self.put(2, 1, f"Prestige: ×{fmt(g.p_mult)} ^{fmt_exp(g.exponent())}   ")
+        if g.can_urknall():
+            x = self.put(2, x, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold)
+            self.put(2, x + 3, f"[k] URKNALL → +{fmt(g.funken_gain())} Funken", self.color("warn") | bold | curses.A_REVERSE)
+        elif g.can_infinity() and not g.broken():
+            self.put(2, x, f"[u] UNENDLICHKEIT → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
+        elif g.score >= PRESTIGE_MIN:
+            m, e = g.prestige_gain()
+            attr = self.color("ok") | bold if g.can_prestige() else dim
+            x = self.put(2, x, f"[p] Prestige → ×{fmt(m)} ^{fmt_exp(e + g.modifiers().exp_add)}", attr)
+            if g.can_infinity():
+                self.put(2, x + 3, f"[u] ∞ → +{fmt(g.up_gain())} UP", self.color("inf") | bold | curses.A_REVERSE)
+        else:
+            pct = 0.0
+            if g.score > 1:
+                pct = max(0.0, float(log10(g.score)) / float(log10(PRESTIGE_MIN))) * 100
+            self.put(2, x, f"Prestige ab {plain(PRESTIGE_MIN)}: {pct:3.0f} %", dim)
+
+        # Zeile 3: Statistik
+        # Feste Breiten; was später freigeschaltet wird, steht am Ende.
+        if g.urknall_unlocked():
+            parts = [f"Lauf: {fmt_time(g.run_time)}", f"Prestige: {g.prestiges:>7}", f"Bef.: {g.promotions:>6}",
+                     f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}", f"Funken: {fmt(g.funken)}"]
+        else:
+            parts = [f"Durchlauf: {fmt_time(g.run_time)}", f"Prestiges: {g.prestiges:>7}", f"Beförderungen: {g.promotions:>6}"]
+            if g.infinity_unlocked():
+                parts += [f"∞: {g.infinities:>7}", f"UP: {fmt(g.up)}"]
+        x = self.put(3, 1, "  ".join(parts), dim)
+        flags = [CHALLENGE_BY_KEY[c].name for c in (g.challenge,) if c]
+        flags += [U_CHALLENGE_BY_KEY[c].name for c in (g.u_challenge,) if c]
+        if flags:
+            self.put(3, x + 2, "⚑ " + " + ".join(flags), self.color("warn") | bold)
+        elif self.view != "befoerderung" and any(g.can_promote(k) for k, _, _ in PROMOTIONS):
+            self.put(3, x + 2, "★ Beförderung" if g.urknall_unlocked() else "★ Beförderung möglich", self.color("ok") | bold)
+        self.put(4, 0, "─" * (w - 1), dim)
+
+        getattr(self, "draw_" + self.view)(TOP, h - 4)
+
+        # Fußzeile
+        self.put(h - 4, 0, "─" * (w - 1), dim)
+        if self.message and time.monotonic() < self.message_until:
+            self.put(h - 3, 1, self.message, self.color("warn"))
+        self.put(h - 2, 1, VIEW_HELP[self.view], dim)
+        self.put(h - 1, 1, GLOBAL_HELP_K if g.urknall_unlocked() else GLOBAL_HELP, dim)
+        scr.refresh()
+
+    # --- Verlauf ------------------------------------------------------------
+    def shadow_lead(self):
+        """Vorsprung zum Schatten in Sekunden, None = Referenz überholt, False = nicht verfügbar."""
+        g = self.game
+        if not g.has("schatten"):
+            return False
+        try:
+            ref = reference()
+        except (OSError, ValueError, KeyError):
+            return False
+        return ref.lead(g.total_time, g.progress())
+
+    def _key_verlauf(self, key: int) -> None:
+        if key in (ord("z"), ord("Z")):
+            self.window = (self.window + 1) % len(WINDOWS)
+            self.flash(f"Zeitraum: {WINDOWS[self.window][0]}")
+
+    def draw_verlauf(self, y: int, bottom: int) -> None:
+        g = self.game
+        w = self.scr.getmaxyx()[1]
+        dim = curses.A_DIM
+        now = g.total_time
+        mine_pts = g.history.points() + [(now, g.progress())]
+        ref = None
+        if g.has("schatten"):
+            try:
+                ref = reference()
+            except (OSError, ValueError, KeyError):
+                ref = None
+
+        # Zeitraum: bei "alles" etwas Platz rechts, damit der Schatten vorausläuft
+        name, span = WINDOWS[self.window]
+        if span:
+            t0, t1 = max(0.0, now - span), max(now, span)
+        else:
+            t0, t1 = 0.0, max(600.0, now * (1.15 if ref else 1.0))
+        series = []
+        if ref:
+            series.append(lambda t: ref.value_at(t) if t <= ref.duration else None)
+        series.append(interpolate(mine_pts))
+        visible = [v for t, v in mine_pts if t >= t0]
+        if ref:
+            visible += [ref.value_at(t0), ref.value_at(min(t1, ref.duration))]
+        # Logarithmische y-Achse: frühe und späte Phase sind gleich gut lesbar
+        v0 = min(visible) if span else 0.0
+        v1 = max(visible)
+        l0 = log_scale(v0)
+        l1 = log_scale(v1) + 0.03 * (log_scale(v1) - l0) + 1e-9
+        series = [log_series(f) for f in series]
+
+        # Legende
+        x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
+        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {name}", dim)
+        x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
+        if ref:
+            self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
+
+        # Rechte Spalte mit Wendepunkten, wenn Platz ist
+        side = 46 if ref and w >= 110 else 0
+        left = 9
+        cw = max(10, w - left - side - 3)
+        top = y + 3
+        ch = max(3, bottom - top - 3)
+        rows = plot(series, cw, ch, t0, t1, l0, l1)
+        mine_idx = len(series) - 1
+        for r, row in enumerate(rows):
+            for c, (char, owner) in enumerate(row):
+                if owner >= 0:
+                    attr = self.color("ok") | curses.A_BOLD if owner == mine_idx else dim
+                    self.put(top + r, left + c, char, attr)
+        # Achsen
+        used = set()
+        for val in log_ticks(v0, v1):
+            r = round((1 - (log_scale(val) - l0) / (l1 - l0)) * (ch - 1))
+            if 0 <= r < ch and not used & {r - 1, r, r + 1}:  # Beschriftungen nicht aneinanderkleben
+                used.add(r)
+                self.put(top + r, 0, f"{val:>7.0f} ┤", dim)
+        if not used & {0, 1}:  # oberen Rand mit dem Höchstwert beschriften
+            self.put(top, 0, f"{v1:>7.0f} ┤", dim)
+        self.put(top + ch, left - 1, "└" + "─" * cw, dim)
+        for frac, align in ((0.0, "<"), (0.5, "^"), (1.0, ">")):
+            label = self._clock(t0 + (t1 - t0) * frac)
+            pos = left + int((cw - 1) * frac)
+            pos = {"<": pos, "^": pos - len(label) // 2, ">": pos - len(label) + 1}[align]
+            self.put(top + ch + 1, pos, label, dim)
+        # Ereignis-Marken unter der Achse: deine kräftig, die des Schattens blass
+        marks = [(g.events, curses.A_BOLD | self.color("ok"))]
+        if ref:
+            marks.insert(0, (ref.events, dim))
+        for events, attr in marks:
+            for key, t in events.items():
+                if t0 <= t <= t1 and key in EVENT_MARK:
+                    pos = left + int((cw - 1) * (t - t0) / (t1 - t0))
+                    self.put(top + ch + 2, pos, EVENT_MARK[key], attr)
+
+        if side:
+            self.draw_turning_points(top, left + cw + 3, ref)
+
+    def draw_turning_points(self, y: int, x: int, ref) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        lead = ref.lead(g.total_time, g.progress())
+        attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
+        self.put(y, x, f"Schatten: {plain_lead(lead)}", attr | curses.A_BOLD)
+        self.put(y + 2, x, f"{'Ereignis':<24}{'du':>7}{'Sch.':>7}{'±':>7}", dim)
+        for i, (key, title) in enumerate(EVENTS):
+            mine, theirs = g.events.get(key), ref.events.get(key)
+            row = f"{EVENT_MARK[key]} {title:<22}{self._clock(mine):>7}{self._clock(theirs):>7}"
+            if mine is not None and theirs is not None:
+                diff = round((theirs - mine) / 60)
+                row += f"{diff:>+6}'"
+            self.put(y + 3 + i, x, row, 0 if mine is not None else dim)
+        self.put(y + 4 + len(EVENTS), x, "± in Minuten, + = du warst schneller", dim)
+
+    @staticmethod
+    def _clock(t) -> str:
+        """Spielzeit kurz als 'h:mm' (feste Breite durch Ausrichtung beim Aufrufer)."""
+        if t is None:
+            return "–"
+        m = int(t // 60)
+        return f"{m // 60}:{m % 60:02}"
+
+    def cursor(self, y: int, selected: bool) -> int:
+        return self.put(y, 1, "▶" if selected else " ", curses.A_BOLD) + 1
+
+    def scroll(self, top: int, bottom: int, count: int) -> tuple[int, int]:
+        """Sichtbarer Bereich (erster Index, Anzahl), damit die Auswahl sichtbar bleibt."""
+        rows = max(1, bottom - top)
+        sel = self.sel[self.view]
+        first = max(0, min(sel - rows // 2, count - rows))
+        return first, min(rows, count)
+
+    def draw_ringe(self, y: int, bottom: int) -> None:
+        g = self.game
+        w = self.scr.getmaxyx()[1]
+        dim = curses.A_DIM
+        mods = g.modifiers()
+        bar_w = max(6, min(20, w - 101))
+        nw = NUM_WIDTH
+        # Spaltenüberschrift mit denselben Breiten wie die Zeilen
+        head = (
+            f"   {'Ring':<10} {'Level':>9} {'Asc':>3} {'Runde':<{bar_w + 2}}"
+            f" {'Runden/s':>{nw - 4}}{'':4} {'Mult':>{nw - 4}}{'':4} {'Zuwachs':>{nw - 4}}{'':4}"
+            f" {'★':>3} {'nächst.':>7} {'Kosten':>{nw - 4}}"
+        )
+        self.put(y, 1, head, dim)
+        y += 1
+        for r in g.rings:
+            if y >= bottom:
+                break
+            if not g.is_unlocked(r.index):
+                if r.index < g.max_rings():
+                    prev = g.rings[r.index - 1]
+                    self.put(y, 2, f"   ? {r.name}: gesperrt – {prev.name} auf Level {UNLOCK_LEVEL} bringen", dim)
+                else:
+                    self.put(y, 2, "   ✕ weitere Ringe sind in dieser Herausforderung gesperrt", dim)
+                break
+            sel = r.index == self.sel["ringe"]
+            col = self.color(r.color)
+            x = self.cursor(y, sel)
+            x = self.put(y, x, f"{(r.index + 1) % 10} {r.name:<8}", col | curses.A_BOLD if sel else col)
+            x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
+            speed = g.ring_speed(r, mods)
+            x = self.put(y, x, self.bar(r.progress, speed, bar_w), col)
+            x = self.put(y, x, f" {fmt(speed)} {fmt(r.mult)} {fmt(g.ring_gain(r, mods))}")
+            x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
+            if r.at_cap:
+                self.put(y, x, f"{'[a] ASCEND':<{nw}}", self.color("warn") | curses.A_BOLD)
+            else:
+                afford = g.score >= r.cost
+                self.put(y, x, fmt(r.cost), self.color("ok") if afford else dim)
+            y += 1
+
+    def draw_befoerderung(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold = curses.A_BOLD
+        dim = curses.A_DIM
+        gain = g.promotion_xp_gain()
+        basis = g.promotion_basis()
+        if not g.promotion_allowed():
+            self.put(y, 1, "Beförderungen sind in dieser Herausforderung gesperrt.", self.color("warn"))
+        elif gain:
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  +{fmt_int(gain)} Erfahrung   (setzt Ringe, Punkte und Prestige zurück)", self.color("ok"))
+        else:
+            self.put(y, 1, f"Basis: Prestige-Mult ×{fmt(basis)} →  Erfahrung erst ab ×{plain(PROMOTION_MIN)}", dim)
+        y += 2
+        levels = g.promo_levels()
+        effects = promotion_effects(levels)
+        for i, (key, name, desc) in enumerate(PROMOTIONS):
+            sel = i == self.sel["befoerderung"]
+            lv_now, lv_after = g.promotion_preview(key)
+            x = self.cursor(y, sel)
+            x = self.put(y, x, f"{i + 1} {name:<15}", bold if sel else 0)
+            x = self.put(y, x, f"Lv {lv_now:>4}   Erfahrung {fmt_int(g.promo_xp[key])} / {fmt_int(promotion_xp_for(lv_now + 1))}  ")
+            x = self.put(y, x, f"×{fmt(effects[key])}", bold)
+            if lv_after > lv_now:
+                after = promotion_effects({**levels, key: lv_after})[key]
+                self.put(y, x, f" → ×{fmt(after)} Lv {lv_after:>4}", self.color("ok") | bold)
+            self.put(y + 1, 7, desc, dim)
+            y += 1
+            y += 1
+
+    def draw_upgrades(self, y: int, bottom: int) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        self.put(y, 1, f"Unendlichkeits-Punkte: {fmt(g.up)} UP    pro Unendlichkeit: +{fmt(g.up_gain())} UP", curses.A_BOLD)
+        y += 2
+        first, n = self.scroll(y, bottom, self.view_size())
+        for i in range(first, first + n):
+            sel = i == self.sel["upgrades"]
+            if i >= len(UPGRADES):
+                self.draw_rebuy(y, REBUYS[i - len(UPGRADES)], sel)
+                y += 1
+                continue
+            u = UPGRADES[i]
+            x = self.cursor(y, sel)
+            if u.key in g.upgrades:
+                x = self.put(y, x, f"✔ {u.name:<20} {'gekauft':<{NUM_WIDTH + 3}}  ", self.color("ok"))
+            elif all(r in g.upgrades for r in u.requires):
+                attr = self.color("ok") | curses.A_BOLD if g.up >= u.cost else 0
+                x = self.put(y, x, f"  {u.name:<20} {fmt(u.cost)} UP  ", attr)
+            else:
+                needs = ", ".join(UPGRADE_BY_KEY[r].name for r in u.requires if r not in g.upgrades)
+                x = self.put(y, x, f"· {u.name:<20} {fmt(u.cost)} UP  ", dim)
+                self.put(y, x, f"(braucht {needs})", dim)
+                y += 1
+                continue
+            self.put(y, x, u.desc, dim)
+            y += 1
+
+    def draw_rebuy(self, y: int, rb, sel: bool) -> None:
+        g = self.game
+        n = g.rebuy[rb.key]
+        cost = g.rebuy_cost(rb.key)
+        x = self.cursor(y, sel)
+        attr = self.color("ok") | curses.A_BOLD if g.up >= cost else 0
+        x = self.put(y, x, f"↻ {rb.name:<14} Stufe {n:>4} {fmt(cost)} UP  ", attr)
+        self.put(y, x, rb.desc, curses.A_DIM)
+
+    def draw_generatoren(self, y: int, bottom: int) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        self.put(y, 1, f"Energie: {fmt(g.energy)} (+{fmt(g.energy_per_second())}/s)", curses.A_BOLD)
+        self.put(y + 1, 1, f"→ Mult-Zuwachs aller Ringe ×{fmt(g.energy_effect())}    UP: {fmt(g.up)}", self.color("ok"))
+        self.put(y + 2, 1, "Generator 1 erzeugt Energie, jeder weitere Generator erzeugt den vorherigen. Jeder Kauf verdoppelt die Leistung.", dim)
+        y += 4
+        for i, gen in enumerate(g.gens):
+            sel = i == self.sel["generatoren"]
+            if i == 0:
+                prod = f"{fmt(g.energy_per_second())} {'Energie':<11}/s"
+            else:
+                prod = f"{fmt(gen.amount * gen.mult)} {g.gens[i - 1].name:<11}/s"
+            x = self.cursor(y, sel)
+            x = self.put(y, x, f"{i + 1} {gen.name:<12}", curses.A_BOLD if sel else 0)
+            x = self.put(y, x, f" Anzahl {fmt(gen.amount)} gekauft {gen.bought:>4} ×{fmt(gen.mult)} {prod}  ")
+            self.put(y, x, f"Kosten {fmt(gen.cost)} UP", self.color("ok") if g.up >= gen.cost else dim)
+            y += 1
+
+    def draw_herausforderungen(self, y: int, bottom: int) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        done = len(g.challenges_done)
+        self.put(y, 1, f"Ziel: {plain(INF_LIMIT)} Punkte unter Erschwernis.  Jede geschaffte Herausforderung: +1 UP pro Unendlichkeit ({done}/{len(CHALLENGES)})", curses.A_BOLD)
+        y += 2
+        for i, c in enumerate(CHALLENGES):
+            sel = i == self.sel["herausforderungen"]
+            if g.challenge == c.key:
+                status, attr = "⚑ läuft", self.color("warn") | curses.A_BOLD
+            elif c.key in g.challenges_done:
+                status, attr = "✔ geschafft", self.color("ok")
+            else:
+                status, attr = "offen", 0
+            x = self.cursor(y, sel)
+            x = self.put(y, x, f"{i + 1} {c.name:<18}", curses.A_BOLD if sel else 0)
+            self.put(y, x, f"{status:<12}", attr)
+            self.put(y + 1, 5, f"Erschwernis: {c.handicap}", dim)
+            self.put(y + 2, 5, f"Belohnung:   {c.reward}", dim)
+            y += 3
+
+    def draw_automatik(self, y: int, bottom: int) -> None:
+        g = self.game
+        dim = curses.A_DIM
+        self.put(y, 1, "Automatik läuft auch offline mit.", dim)
+        y += 2
+        for i, (name, title, upgrade) in enumerate(AUTOMATIONS):
+            sel = i == self.sel["automatik"]
+            x = self.cursor(y, sel)
+            x = self.put(y, x, f"{i + 1} {title:<20}", curses.A_BOLD if sel else 0)
+            if not g.has(upgrade):
+                self.put(y, x, f"gesperrt – {requirement_name(upgrade)}", dim)
+                y += 1
+                continue
+            on = bool(g.auto.get(name))
+            x = self.put(y, x, "[AN] " if on else "[AUS]", self.color("ok") | curses.A_BOLD if on else dim)
+            if name == "prestige":
+                self.put(y, x + 2, f"wenn neuer Prestige-Mult ≥ ×{fmt(g.auto['prestige_factor'])} × aktueller   [+/-]")
+            elif name == "promote":
+                self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>2} Level gewinnt   [+/-]")
+            elif name == "infinity":
+                if g.broken():
+                    self.put(y, x + 2, f"wenn UP-Gewinn ≥ ×{fmt(g.auto['infinity_factor'])} × aktuelle UP   [+/-]")
+                else:
+                    self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
+            elif name == "urknall":
+                self.put(y, x + 2, f"wenn Funken-Gewinn ≥ ×{fmt(g.auto['urknall_factor'])} × Funken insgesamt   [+/-]")
+            y += 1
+
+    def draw_urknall(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        if g.can_urknall():
+            self.put(y, 1, f"[k] Urknall jetzt → +{fmt(g.funken_gain())} Funken", self.color("warn") | bold)
+        else:
+            self.put(y, 1, f"Urknall ab {plain(URKNALL_MIN)} Punkten nach dem Grenzbruch", dim)
+        self.put(y + 1, 1, f"Urknalls: {g.urknalls:>4}   Funken: {fmt(g.funken)}   insgesamt: {fmt(g.funken_total)}", dim)
+        # Alle Zeilen der Ansicht; ausgewählt werden nur Knoten und Herausforderungen
+        rows: list[tuple[str, object]] = [("head", "Meilensteine (nach Anzahl Urknalls)")]
+        rows += [("ms", m) for m in MILESTONES]
+        rows += [("head", "Funken-Baum")]
+        rows += [("node", n) for n in NODES]
+        hint = "starten bis zur ersten Unendlichkeit nach einem Urknall"
+        rows += [("head", f"Urknall-Herausforderungen (bis {plain(URKNALL_MIN)}, {hint})")]
+        rows += [("uch", c) for c in U_CHALLENGES]
+        selectable = [i for i, (kind, _) in enumerate(rows) if kind in ("node", "uch")]
+        sel_row = selectable[self.sel["urknall"]]
+        top = y + 3
+        height = max(1, bottom - top)
+        first = max(0, min(sel_row - height // 2, len(rows) - height))
+        for i, (kind, item) in enumerate(rows[first:first + height], start=first):
+            yy = top + i - first
+            if kind == "head":
+                self.put(yy, 1, item, bold)
+            elif kind == "ms":
+                done = g.urknalls >= item.urknalls
+                self.put(yy, 3, f"{'✔' if done else ' '} {item.urknalls:>3}  {item.text}", self.color("ok") if done else dim)
+            elif kind == "node":
+                sel = i == sel_row
+                x = self.cursor(yy, sel)
+                owned = item.key in g.nodes
+                ready = all(r in g.nodes for r in item.requires)
+                mark = "✔" if owned else ("·" if ready else "✕")
+                attr = self.color("ok") if owned else (bold if sel else (0 if ready else dim))
+                cost = "gekauft" if owned else f"{plain(item.cost):>3} Funken"
+                x = self.put(yy, x, f"{mark} {item.name:<16} {cost:<11}  {item.desc}", attr)
+                if not owned and not ready:
+                    self.put(yy, x + 2, "braucht " + ", ".join(NODE_BY_KEY[r].name for r in item.requires), dim)
+            else:
+                sel = i == sel_row
+                x = self.cursor(yy, sel)
+                done = g.u_done(item.key)
+                running = g.u_challenge == item.key
+                mark = "▶" if running else ("✔" if done else " ")
+                attr = self.color("warn") | bold if running else (self.color("ok") if done else (bold if sel else 0))
+                self.put(yy, x, f"{mark} {item.name:<16} {item.handicap:<31} Belohnung: {item.reward}", attr)
+
+    def draw_sterne(self, y: int, bottom: int) -> None:
+        g = self.game
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        self.put(y, 1, f"Plätze: {len(g.stars)}/{g.slots()}", bold)
+        if g.stars_editable():
+            self.put(y, 16, "änderbar bis zur ersten Unendlichkeit nach dem Urknall", self.color("ok"))
+        else:
+            self.put(y, 16, "festgelegt bis zum nächsten Urknall", dim)
+        y += 2
+        for i, st in enumerate(STARS):
+            if y >= bottom:
+                break
+            sel = i == self.sel["sterne"]
+            x = self.cursor(y, sel)
+            on = st.key in g.stars
+            x = self.put(y, x, f"{i + 1} ", bold if sel else 0)
+            x = self.put(y, x, "[✦]" if on else "[ ]", self.color("warn") | bold if on else dim)
+            self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
+            y += 1
+
+    def bar(self, progress: float, speed: float, width: int) -> str:
+        # Bei mehr als einer Runde pro Bild ist der Fortschritt nicht sichtbar
+        if speed * (1.0 / self.fps) >= 1.0:
+            return "[" + "≡" * width + "]"
+        filled = int(progress * width)
+        return "[" + "█" * filled + "░" * (width - filled) + "]"
+
+
+def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
+    def _main(stdscr):
+        App(stdscr, game, save_path, fps, message).run()
+
+    try:
+        curses.wrapper(_main)
+    except KeyboardInterrupt:
+        game.save(save_path)

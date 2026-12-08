@@ -1,0 +1,123 @@
+"""Große Zahlen und deren Formatierung.
+
+Normale Gleitkommazahlen enden bei ~1.79e308. Wir nutzen deshalb
+``decimal.Decimal`` (in C implementiert, schnell genug) mit riesigem
+Exponentenbereich.
+"""
+
+import re
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, getcontext
+
+_ctx = getcontext()
+_ctx.prec = 30
+_ctx.Emax = 10**15
+_ctx.Emin = -(10**15)
+
+D = Decimal
+ZERO = D(0)
+ONE = D(1)
+
+
+def floor(x: Decimal) -> Decimal:
+    return x.to_integral_value(rounding=ROUND_FLOOR)
+
+
+def log10(x: Decimal) -> Decimal:
+    return x.log10()
+
+
+# --- Formatierung mit fester Breite -------------------------------------------
+#
+# Jede Zahl belegt immer NUM_WIDTH Zeichen, jede Stelle steht in derselben
+# Spalte, damit beim Hochzählen nichts springt:
+#
+#     "  1,000     "      "  0,100     "      " 17,800     "
+#     "999,999     "      "  1,000e   3"      "  9,575e  47"
+#
+# Aufbau: 3 Stellen vor dem Komma (rechtsbündig), Komma, 3 Nachkommastellen,
+# dann ein 5 Zeichen breites Exponentenfeld ("e" + 4 Stellen, rechtsbündig,
+# bei Zahlen unter 1000 leer). Erst Exponenten ab 10000 verbreitern das Feld.
+
+INT_DIGITS = 3
+FRAC_DIGITS = 3
+EXP_WIDTH = 5
+NUM_WIDTH = INT_DIGITS + 1 + FRAC_DIGITS + EXP_WIDTH
+_QUANT = Decimal(1).scaleb(-FRAC_DIGITS)  # 0.001
+
+
+def _dec(x) -> Decimal:
+    if isinstance(x, Decimal):
+        return x
+    if isinstance(x, float):
+        return Decimal(repr(x))
+    return Decimal(x)
+
+
+def _mantissa(x: Decimal) -> tuple[str, str]:
+    """Ganzzahl- und Nachkommateil, auf FRAC_DIGITS gerundet."""
+    text = f"{x.quantize(_QUANT, rounding=ROUND_HALF_UP):.{FRAC_DIGITS}f}"
+    whole, frac = text.split(".")
+    return whole, frac
+
+
+def fmt(x) -> str:
+    """Zahl mit fester Breite (NUM_WIDTH Zeichen), Komma als Dezimaltrennzeichen."""
+    x = _dec(x)
+    if x.is_nan() or x.is_infinite():
+        return f"{'?':>{NUM_WIDTH}}"
+    sign = "-" if x < 0 else ""
+    x = abs(x)
+    if x < 1000:
+        whole, frac = _mantissa(x)
+        if len(whole) <= INT_DIGITS:  # 999,9996 wird sonst zu 1000,000
+            return f"{sign + whole:>{INT_DIGITS}},{frac}" + " " * EXP_WIDTH
+    exp = x.adjusted()
+    whole, frac = _mantissa(x.scaleb(-exp))
+    if whole == "10":  # 9,9996 → 10,000 → 1,000 mit Exponent + 1
+        exp += 1
+        whole, frac = _mantissa(x.scaleb(-exp))
+    return f"{sign + whole:>{INT_DIGITS}},{frac}e{exp:>{EXP_WIDTH - 1}}"
+
+
+def fmt_int(n) -> str:
+    """Ganze Zahl mit fester Breite; die letzte Ziffer steht, wo bei fmt() das Komma steht."""
+    n = int(n)
+    if abs(n) < 10 ** (INT_DIGITS + 1 + FRAC_DIGITS):
+        return f"{n:>{INT_DIGITS + 1 + FRAC_DIGITS}}" + " " * EXP_WIDTH
+    return fmt(Decimal(n))
+
+
+def fmt_exp(x) -> str:
+    """Exponent wie ^1,1600 (feste Breite bis 9,9999)."""
+    return f"{_dec(x):.4f}".replace(".", ",")
+
+
+def fmt_time(seconds: float) -> str:
+    """Dauer mit fester Breite: Stunden:Minuten:Sekunden, z. B. '    1:05:09'."""
+    s = int(seconds)
+    h, s = divmod(s, 3600)
+    m, s = divmod(s, 60)
+    return f"{h:>{NUM_WIDTH - 6}}:{m:02}:{s:02}"
+
+
+def plain(x) -> str:
+    """Zahl für Fließtext (Meldungen): ohne Auffüllung, z. B. '9,575e47' oder '37'."""
+    x = _dec(x)
+    if abs(x) < 1000 and x == x.to_integral_value():
+        return str(int(x))
+    return re.sub(r"e\s+", "e", fmt(x).strip())
+
+
+def plain_int(n) -> str:
+    return re.sub(r"e\s+", "e", fmt_int(n).strip())
+
+
+def plain_time(seconds: float) -> str:
+    s = int(seconds)
+    h, s = divmod(s, 3600)
+    m, s = divmod(s, 60)
+    if h:
+        return f"{h} h {m:02} min"
+    if m:
+        return f"{m} min {s:02} s"
+    return f"{s} s"

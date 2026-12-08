@@ -1,0 +1,707 @@
+import os
+import tempfile
+import unittest
+
+import json
+
+from kreislauf.game import promotion_effects, PRESTIGE_EXP_DIV, PRESTIGE_MIN, PROMOTION_MIN, Game, milestones_for, next_milestone, promotion_level
+from kreislauf.infinity import INF_LIMIT
+from kreislauf.numbers import NUM_WIDTH, D, fmt, fmt_int, fmt_time, plain
+
+
+class RingTests(unittest.TestCase):
+    def test_start_state(self):
+        g = Game()
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertTrue(g.is_unlocked(0))
+        self.assertFalse(g.is_unlocked(1))
+        self.assertEqual(g.rings[0].cost, D(5))
+
+    def test_buy_costs_and_scales(self):
+        g = Game(score=D(100))
+        self.assertTrue(g.buy(0))
+        self.assertEqual(g.score, D(95))
+        self.assertEqual(g.rings[0].level, 6)
+        self.assertEqual(g.rings[0].cost, D(5) * D("1.18"))
+
+    def test_buy_fails_without_score(self):
+        g = Game()
+        self.assertFalse(g.buy(0))
+
+    def test_unlock_next_ring(self):
+        g = Game()
+        g.rings[1].level = 0
+        g.rings[0].level = 9
+        self.assertFalse(g.is_unlocked(1))
+        g.rings[0].level = 10
+        self.assertTrue(g.is_unlocked(1))
+
+    def test_tick_produces_score_and_mult(self):
+        g = Game()
+        g.tick(1.0)  # 5 Level * 0.25 = 1.25 Runden/s -> 1 Runde
+        self.assertEqual(g.score, D(1))
+        self.assertGreater(g.rings[0].mult, D(1))
+        self.assertAlmostEqual(g.rings[0].progress, 0.25)
+
+    def test_ascension(self):
+        g = Game()
+        r = g.rings[0]
+        r.level = r.cap
+        cost_at_cap = r.cost
+        gain_before = g.ring_gain(r)
+        self.assertTrue(g.ascend(0))
+        self.assertEqual(r.asc, 1)
+        self.assertEqual(r.level, 5)
+        self.assertEqual(r.cap, 110)
+        self.assertEqual(r.cost, cost_at_cap)
+        self.assertEqual(g.ring_gain(r), gain_before * 10)
+
+    def test_ascension_needs_cap(self):
+        g = Game()
+        self.assertFalse(g.ascend(0))
+
+    def test_buy_all_buys_cheapest(self):
+        g = Game(score=D(1000))
+        n = g.buy_all()
+        self.assertGreater(n, 0)
+        self.assertLess(g.score, min(r.cost for r in g.unlocked_rings()))
+
+
+class MilestoneTests(unittest.TestCase):
+    def test_thresholds(self):
+        self.assertEqual(milestones_for(0), 0)
+        self.assertEqual(milestones_for(24), 0)
+        self.assertEqual(milestones_for(25), 1)
+        self.assertEqual(milestones_for(50), 2)
+        self.assertEqual(milestones_for(99), 2)
+        self.assertEqual(milestones_for(100), 3)
+        self.assertEqual(milestones_for(250), 4)
+        self.assertEqual(next_milestone(30), 50)
+        self.assertEqual(next_milestone(120), 200)
+
+    def test_milestone_speeds_up_and_survives_ascension(self):
+        g = Game(score=D("1e30"))
+        r = g.rings[0]
+        before = g.ring_speed(r) / r.level
+        for _ in range(25):
+            g.buy(0)
+        self.assertEqual(r.milestones, 1)
+        self.assertAlmostEqual(g.ring_speed(r) / r.level, before * 1.5)
+        r.level = r.cap
+        g.ascend(0)
+        self.assertEqual(r.milestones, 1)  # zählt über Ascensions hinweg
+
+    def test_prestige_resets_milestones(self):
+        g = Game(score=D("1e15"))
+        g.rings[0].bought = 60
+        g.prestige()
+        self.assertEqual(g.rings[0].milestones, 0)
+
+
+class PrestigeTests(unittest.TestCase):
+    def test_not_before_minimum(self):
+        g = Game(score=PRESTIGE_MIN - 1)
+        self.assertFalse(g.can_prestige())
+
+    def test_prestige_resets_and_rewards(self):
+        g = Game(score=D("1e15"))
+        g.rings[0].level = 50
+        self.assertTrue(g.prestige())
+        self.assertEqual(g.score, 0)
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertEqual(g.p_mult, D(2) ** 6)
+        self.assertEqual(g.p_exp, D(1) + D(6) / PRESTIGE_EXP_DIV)
+        # gleicher Wert bringt danach nichts mehr
+        g.score = D("1e15")
+        self.assertFalse(g.can_prestige())
+
+
+class PromotionTests(unittest.TestCase):
+    def test_level_curve(self):
+        self.assertEqual(promotion_level(0), 0)
+        self.assertEqual(promotion_level(1), 1)
+        self.assertEqual(promotion_level(2), 1)
+        self.assertEqual(promotion_level(3), 2)
+        self.assertEqual(promotion_level(7), 3)
+
+    def test_locked_below_minimum(self):
+        g = Game(p_mult=PROMOTION_MIN / 2)
+        self.assertFalse(g.promotion_unlocked())
+        self.assertEqual(g.promotion_xp_gain(), 0)
+        self.assertFalse(g.promote("ertrag"))
+
+    def test_promote_resets_and_boosts(self):
+        g = Game(score=D("1e20"), p_mult=PROMOTION_MIN * 1000, p_exp=D("1.1"))
+        g.rings[0].level = 40
+        speed_before = g.modifiers().speed
+        self.assertTrue(g.promote("tempo"))
+        self.assertEqual(g.promotions, 1)
+        self.assertEqual(g.score, 0)
+        self.assertEqual(g.p_mult, 1)
+        self.assertEqual(g.p_exp, 1)
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertGreater(g.promo_levels()["tempo"], 0)
+        self.assertGreater(g.modifiers().speed, speed_before)
+
+    def test_uses_pending_prestige(self):
+        # P.Mult selbst ist klein, aber das nächste Prestige wäre groß genug
+        g = Game(score=D("1e40"))
+        self.assertTrue(g.promotion_unlocked())
+        self.assertGreater(g.promotion_xp_gain(), 0)
+
+    def test_promote_needs_level_up(self):
+        g = Game(p_mult=PROMOTION_MIN)  # genau 1 Erfahrung
+        g.promo_xp["ertrag"] = 1         # Level 1, nächstes Level braucht 3
+        self.assertFalse(g.can_promote("ertrag"))
+        self.assertTrue(g.can_promote("tempo"))
+
+    def test_aufstieg_raises_ascension_power(self):
+        g = Game()
+        g.promo_xp["aufstieg"] = 15
+        self.assertGreater(g.modifiers().asc_power, 10)
+
+
+class NumberTests(unittest.TestCase):
+    def test_beyond_float(self):
+        x = D("1e500") * D("1e500")
+        self.assertEqual(fmt(x), "  1,000e1000")
+
+    def test_fmt_examples(self):
+        self.assertEqual(fmt(D(1)), "  1,000     ")
+        self.assertEqual(fmt(D("0.1")), "  0,100     ")
+        self.assertEqual(fmt(D("17.8")), " 17,800     ")
+        self.assertEqual(fmt(D("9.575e47")), "  9,575e  47")
+        self.assertEqual(fmt(D(123456)), "  1,235e   5")
+        self.assertEqual(fmt(D("9.9996e9")), "  1,000e  10")
+        self.assertEqual(fmt(D("999.9996")), "  1,000e   3")
+        self.assertEqual(fmt(1.5), "  1,500     ")
+
+    def test_fixed_width_everywhere(self):
+        """Jede Stelle steht immer in derselben Spalte (kein Springen)."""
+        values = [D(0), D("0.0004"), D("0.1"), D(1), D("9.9999"), D(10), D("17.8"), D("999.999"),
+                  D("999.9996"), D(1000), D(123456), D("9.575e47"), D("9.9999e99"), D("1.797e308")]
+        values += [D(2) ** k for k in range(0, 30000, 7)]
+        for v in values:
+            text = fmt(v)
+            self.assertEqual(len(text), NUM_WIDTH, repr(text))
+            self.assertEqual(text[3], ",", repr(text))
+            self.assertIn(text[7], " e", repr(text))
+
+    def test_fmt_int_and_time(self):
+        for n in (0, 7, 999, 1234567, 10**7, 2**60):
+            text = fmt_int(n)
+            self.assertEqual(len(text), NUM_WIDTH, repr(text))
+        self.assertEqual(fmt_int(42), "     42     ")
+        for t in (0, 5, 65, 3599, 3600, 86400 * 3, 3600 * 9999):
+            self.assertEqual(len(fmt_time(t)), NUM_WIDTH)
+        self.assertEqual(fmt_time(3725), "     1:02:05")
+
+    def test_plain(self):
+        self.assertEqual(plain(D("9.575e47")), "9,575e47")
+        self.assertEqual(plain(D(37)), "37")
+        self.assertEqual(plain(D("17.8")), "17,800")
+
+
+class SaveTests(unittest.TestCase):
+    def test_roundtrip(self):
+        g = Game(score=D("1.5e400"))
+        g.rings[0].level = 42
+        g.rings[0].asc = 2
+        g.p_mult = D("123.4")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "save.json")
+            g.save(path)
+            h = Game.load(path)
+        self.assertEqual(h.score, g.score)
+        self.assertEqual(h.rings[0].level, 42)
+        self.assertEqual(h.rings[0].asc, 2)
+        self.assertEqual(h.p_mult, g.p_mult)
+
+    def test_roundtrip_promotions(self):
+        g = Game()
+        g.promo_xp["ertrag"] = 10**40
+        g.promotions = 3
+        g.rings[2].bought = 77
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.promo_xp["ertrag"], 10**40)
+        self.assertEqual(h.promotions, 3)
+        self.assertEqual(h.rings[2].bought, 77)
+
+    def test_load_version_1(self):
+        d = Game().to_dict()
+        d["version"] = 1
+        del d["promo_xp"], d["promotions"]
+        for r in d["rings"]:
+            del r["bought"]
+        h = Game.from_dict(d)
+        self.assertEqual(h.promotions, 0)
+        self.assertEqual(h.promo_levels()["ertrag"], 0)
+        self.assertEqual(h.rings[0].bought, 0)
+
+    def test_offline_catch_up(self):
+        g = Game()
+        gained = g.catch_up(3600)
+        self.assertGreater(gained, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class InfinityTests(unittest.TestCase):
+    def at_limit(self, **kw) -> Game:
+        g = Game(**kw)
+        g.score = INF_LIMIT
+        return g
+
+    def test_score_capped(self):
+        g = Game(score=INF_LIMIT / 2, p_mult=D("1e307"))
+        g.tick(10)
+        self.assertEqual(g.score, INF_LIMIT)
+        self.assertTrue(g.can_infinity())
+        self.assertEqual(g.income_per_second(), 0)
+
+    def test_infinity_resets_and_keeps(self):
+        g = self.at_limit(p_mult=D("1e50"))
+        g.promo_xp["tempo"] = 100
+        g.upgrades.add("gens")
+        g.gens[0].bought, g.gens[0].amount = 2, D(50)
+        g.energy = D(1000)
+        g.rings[0].level = 50
+        self.assertEqual(g.infinity(), 1)
+        self.assertEqual(g.up, 1)
+        self.assertEqual(g.infinities, 1)
+        self.assertEqual(g.score, 0)
+        self.assertEqual(g.p_mult, 1)
+        self.assertEqual(g.rings[0].level, 5)
+        self.assertEqual(g.promo_xp["tempo"], 100)  # bleibt
+        self.assertEqual(g.gens[0].amount, 50)      # bleibt
+        self.assertEqual(g.energy, 1000)            # bleibt
+
+    def test_no_infinity_below_limit(self):
+        g = Game(score=INF_LIMIT / 10)
+        self.assertEqual(g.infinity(), 0)
+
+    def test_upgrade_needs_prerequisite_and_up(self):
+        g = Game(up=D(100))
+        self.assertFalse(g.buy_upgrade("auto_asc"))  # braucht auto_buy
+        self.assertTrue(g.buy_upgrade("auto_buy"))
+        self.assertTrue(g.buy_upgrade("auto_asc"))
+        self.assertEqual(g.up, 98)
+        self.assertFalse(g.buy_upgrade("auto_buy"))  # schon gekauft
+        g.up = D(0)
+        self.assertFalse(g.buy_upgrade("exp1"))
+
+    def test_upgrade_effects(self):
+        g = Game()
+        speed, exp = g.modifiers().speed, g.exponent()
+        g.upgrades |= {"speed1", "exp1", "asc_plus"}
+        self.assertAlmostEqual(g.modifiers().speed, speed * 1.5)
+        self.assertEqual(g.exponent(), exp + D("0.01"))
+        self.assertEqual(g.modifiers().asc_power, 12)
+
+    def test_auto_buy_runs_in_tick(self):
+        g = Game(score=D(1000))
+        g.upgrades.add("auto_buy")
+        g.tick(0.01)
+        self.assertGreater(g.rings[0].level, 5)
+        g2 = Game(score=D(1000))
+        g2.upgrades.add("auto_buy")
+        g2.auto["buy"] = False
+        g2.tick(0.01)
+        self.assertEqual(g2.rings[0].level, 5)
+
+    def test_auto_prestige_respects_factor(self):
+        g = Game(score=D("1e12"), p_mult=D(2))  # neuer Mult 8 = 4× aktueller
+        g.upgrades |= {"auto_prestige"}
+        g.auto["prestige_factor"] = 10.0
+        g.automate()
+        self.assertEqual(g.prestiges, 0)
+        g.auto["prestige_factor"] = 3.0
+        g.automate()
+        self.assertEqual(g.prestiges, 1)
+
+    def test_auto_infinity(self):
+        g = self.at_limit()
+        g.upgrades.add("auto_infinity")
+        g.automate()
+        self.assertEqual(g.infinities, 1)
+
+    def test_automation_waits_at_limit(self):
+        g = self.at_limit(p_mult=PROMOTION_MIN * 1000)
+        g.upgrades |= {"auto_buy", "auto_asc", "auto_prestige", "auto_promote"}
+        g.automate()
+        self.assertTrue(g.can_infinity())  # kein Reset durch Prestige/Beförderung
+        self.assertEqual(g.promotions, 0)
+        self.assertEqual(g.prestiges, 0)
+
+    def test_generators(self):
+        g = Game(up=D(10))
+        self.assertFalse(g.buy_generator(0))  # noch nicht freigeschaltet
+        g.upgrades.add("gens")
+        self.assertTrue(g.buy_generator(0))
+        self.assertTrue(g.buy_generator(1))
+        self.assertEqual(g.up, 10 - 1 - 5)
+        g.tick(1.0)
+        self.assertGreater(g.energy, 0)
+        self.assertGreater(g.gens[0].amount, 1)     # G2 erzeugt G1
+        self.assertGreater(g.energy_effect(), 1)
+        gain_with = g.ring_gain(g.rings[0])
+        g.energy = D(0)
+        self.assertGreater(gain_with, g.ring_gain(g.rings[0]))
+
+
+class ChallengeTests(unittest.TestCase):
+    def test_start_needs_upgrade(self):
+        g = Game()
+        self.assertFalse(g.start_challenge("fuenf"))
+        g.upgrades.add("challenges")
+        self.assertTrue(g.start_challenge("fuenf"))
+        self.assertFalse(g.start_challenge("kurz"))  # nur eine gleichzeitig
+
+    def test_fuenf_limits_rings_and_completes(self):
+        g = Game()
+        g.upgrades.add("challenges")
+        g.start_challenge("fuenf")
+        for r in g.rings:
+            r.level = 20
+        self.assertEqual(len(g.unlocked_rings()), 5)
+        speed = g.modifiers().speed
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertIn("fuenf", g.challenges_done)
+        self.assertIsNone(g.challenge)
+        self.assertEqual(g.max_rings(), 10)
+        self.assertAlmostEqual(g.modifiers().speed, speed * 1.5)
+        self.assertEqual(g.up_gain(), 2)
+
+    def test_kurz_and_teuer_rules(self):
+        g = Game()
+        g.upgrades.add("challenges")
+        g.start_challenge("kurz")
+        self.assertEqual(g.rings[0].cap, 50)
+        g.abort_challenge()
+        self.assertEqual(g.rings[0].cap, 100)
+        g.start_challenge("teuer")
+        self.assertEqual(g.rings[0].cost_ratio, D("1.28"))
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertEqual(g.rings[0].cost_ratio, D("1.16"))
+
+    def test_ohne_bef(self):
+        g = Game(p_mult=PROMOTION_MIN * 1000)
+        g.promo_xp["tempo"] = 1000
+        g.upgrades.add("challenges")
+        g.start_challenge("ohne_bef")
+        g.p_mult = PROMOTION_MIN * 1000
+        self.assertEqual(g.modifiers().speed, 1.0)
+        self.assertEqual(g.promotion_xp_gain(), 0)
+        self.assertFalse(g.promote("ertrag"))
+
+    def test_save_roundtrip_v3(self):
+        g = Game(up=D(42), infinities=3)
+        g.upgrades |= {"auto_buy", "gens"}
+        g.gens[2].bought, g.gens[2].amount = 4, D("1.5e9")
+        g.challenges_done.add("kurz")
+        g.challenge = "teuer"
+        g.apply_rules()
+        g.auto["prestige_factor"] = 50.0
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.up, 42)
+        self.assertEqual(h.upgrades, {"auto_buy", "gens"})
+        self.assertEqual(h.gens[2].amount, D("1.5e9"))
+        self.assertEqual(h.challenge, "teuer")
+        self.assertEqual(h.challenges_done, {"kurz"})
+        self.assertEqual(h.auto["prestige_factor"], 50.0)
+        self.assertEqual(h.rings[0].cost_ratio, D("1.28"))  # Regeln wieder aktiv
+
+
+class GrenzbruchTest(unittest.TestCase):
+    def broken_game(self, **kw):
+        g = Game(**kw)
+        g.upgrades |= {"auto_buy", "auto_asc", "auto_prestige", "auto_promote", "auto_infinity", "grenzbruch"}
+        return g
+
+    def test_score_passes_limit_after_break(self):
+        g = Game(score=INF_LIMIT / 2, p_mult=D("1e307"))
+        g.upgrades.add("grenzbruch")  # ohne Automatik, die sonst zurücksetzt
+        g.rings[0].level = 20
+        g.tick(10)
+        self.assertGreater(g.score, INF_LIMIT)
+
+    def test_break_bonus_grows_with_score(self):
+        g = self.broken_game(score=INF_LIMIT)
+        self.assertEqual(g.break_bonus(), 1)
+        base = g.up_gain()
+        g.score = INF_LIMIT ** 2  # doppelte Stellenzahl → ×2^3
+        self.assertAlmostEqual(float(g.break_bonus()), 8.0, places=6)
+        self.assertEqual(g.up_gain(), base * 8)
+
+    def test_rebuy_cost_and_effects(self):
+        g = Game(up=D("1e9"))
+        self.assertFalse(g.buy_rebuy("tempo_plus"))  # erst nach Grenzbruch
+        g.upgrades.add("grenzbruch")
+        costs = []
+        for _ in range(3):
+            costs.append(g.rebuy_cost("tempo_plus"))
+            self.assertTrue(g.buy_rebuy("tempo_plus"))
+        self.assertEqual(costs, [D(1000), D(10_000), D(200_000)])
+        self.assertEqual(g.up, D("1e9") - sum(costs))
+        self.assertAlmostEqual(g.modifiers().speed, 1.5 ** 3)
+        self.assertFalse(g.buy_rebuy("gibtsnicht"))
+
+    def test_huge_tempo_does_not_overflow(self):
+        g = Game()
+        g.upgrades.add("grenzbruch")
+        g.rebuy["tempo_plus"] = 5000
+        g.rings[0].level = 50
+        g.tick(1.0)  # darf keinen OverflowError werfen
+        self.assertTrue(g.score.is_finite())
+
+    def test_auto_infinity_threshold(self):
+        g = self.broken_game(score=INF_LIMIT, up=D(1000))
+        g.auto["infinity_factor"] = 1.0
+        self.assertFalse(g.auto_infinity_ready())
+        g.auto["infinity_factor"] = 0.0
+        self.assertTrue(g.auto_infinity_ready())
+        g.automate()
+        self.assertEqual(g.infinities, 1)
+
+    def test_save_roundtrip_rebuy(self):
+        g = self.broken_game()
+        g.rebuy["exp_plus"] = 3
+        g.auto["infinity_factor"] = 5.0
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.rebuy["exp_plus"], 3)
+        self.assertEqual(h.auto["infinity_factor"], 5.0)
+        self.assertTrue(h.broken())
+
+    def test_prestige_softcap_beyond_limit(self):
+        g = Game(score=INF_LIMIT)
+        _, exp_at_limit = g.prestige_gain()
+        g.score = D("1e2308")  # 2000 Stellen mehr → nur √2000 ≈ 44,7 zählen
+        _, exp = g.prestige_gain()
+        self.assertAlmostEqual(float(exp - exp_at_limit), 2000 ** 0.5 / 130, places=4)
+
+
+class ChronikTest(unittest.TestCase):
+    def test_history_records_and_thins_out(self):
+        from kreislauf.chronik import HISTORY_MAX, HISTORY_STEP, History
+        h = History()
+        h.record(0, 1.0)
+        h.record(HISTORY_STEP * 2.5, 2.0)
+        self.assertEqual(h.values, [1.0, 2.0, 2.0])
+        h.record(HISTORY_STEP * (HISTORY_MAX + 5), 3.0)
+        self.assertLessEqual(len(h.values), HISTORY_MAX)
+        self.assertEqual(h.step, HISTORY_STEP * 2)
+        self.assertEqual(h.points()[1][0], HISTORY_STEP * 2)
+
+    def test_game_marks_events_and_records(self):
+        g = Game(score=PRESTIGE_MIN * 10)
+        g.rings[0].level = 10
+        g.tick(1.0)
+        self.assertEqual(len(g.history.values), 1)
+        g.prestige()
+        self.assertIn("prestige", g.events)
+        t = g.events["prestige"]
+        g.score = PRESTIGE_MIN * 1000
+        g.prestige()
+        self.assertEqual(g.events["prestige"], t)  # nur das erste Mal
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertEqual(g.up_total, 1)
+        self.assertIn("infinity", g.events)
+
+    def test_progress_is_monotone_over_infinity(self):
+        g = Game(score=INF_LIMIT, best_score=INF_LIMIT)
+        before = g.progress()
+        g.infinity()
+        self.assertGreater(g.progress(), before)
+
+    def test_reference_lead(self):
+        from kreislauf.chronik import Reference, plain_lead
+        ref = Reference(step=60, values=[0, 10, 20, 30], events={})
+        self.assertEqual(ref.time_for(15), 90)
+        self.assertEqual(ref.lead(60, 15), 30)     # 30 s voraus
+        self.assertEqual(ref.lead(120, 15), -30)
+        self.assertIsNone(ref.lead(200, 99))
+        self.assertEqual(ref.value_at(30), 5)
+        self.assertEqual(plain_lead(30), "gleichauf")
+        self.assertEqual(plain_lead(-3900), "1 h 05 min zurück")
+        self.assertEqual(plain_lead(None), "hinter dir gelassen")
+
+    def test_shipped_reference_is_valid(self):
+        from kreislauf.chronik import EVENTS, reference
+        ref = reference()
+        self.assertGreater(ref.duration, 6 * 3600)
+        self.assertEqual(ref.values, sorted(ref.values))  # Fortschritt steigt nur
+        for key, _ in EVENTS:
+            self.assertIn(key, ref.events)
+
+    def test_save_roundtrip_and_migration(self):
+        g = Game(total_time=500.0)
+        g.history.record(500, 7.0)
+        g.mark("promotion")
+        g.up_total = D(12)
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.history.values, g.history.values)
+        self.assertEqual(h.events, {"promotion": 500.0})
+        self.assertEqual(h.up_total, 12)
+        old = g.to_dict()
+        for k in ("history", "events", "up_total"):
+            del old[k]
+        old["upgrades"] = ["auto_buy", "exp1"]
+        old["up"] = "3"
+        h = Game.from_dict(old)
+        self.assertEqual(h.history.start, 500.0)   # Aufzeichnung beginnt beim Laden
+        self.assertEqual(h.up_total, 5)            # 3 UP + Upgrades für 1 + 1
+
+    def test_plot(self):
+        from kreislauf.diagramm import interpolate, plot
+        rows = plot([interpolate([(0, 0), (10, 10)])], 10, 3, 0, 10, 0, 10)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[2][0][1], 0)      # unten links gezeichnet
+        self.assertEqual(rows[0][9][1], 0)      # oben rechts gezeichnet
+        self.assertEqual(rows[0][0], (" ", -1))  # oben links leer
+
+    def test_log_ticks(self):
+        from kreislauf.diagramm import log_ticks
+        self.assertEqual(log_ticks(0, 3500), [0, 1, 10, 100, 1000])
+        self.assertEqual(log_ticks(400, 3500), [500, 1000, 2000])       # zu wenig → 1-2-5
+        self.assertEqual(log_ticks(400, 3500, min_ticks=2), [1000, 3000])
+        self.assertEqual(log_ticks(450, 520), [500])                   # notfalls weniger
+
+
+class UrknallTest(unittest.TestCase):
+    def ready(self, **kw):
+        from kreislauf.urknall import URKNALL_MIN
+        g = Game(**kw)
+        g.upgrades |= {"auto_buy", "exp1", "gens", "grenzbruch", "chronik"}
+        g.score = URKNALL_MIN
+        return g
+
+    def test_unlock_and_spark_gain(self):
+        from kreislauf.urknall import URKNALL_LOG
+        g = Game(score=D(10) ** URKNALL_LOG)
+        self.assertFalse(g.can_urknall())          # erst nach dem Grenzbruch
+        g = self.ready()
+        self.assertTrue(g.can_urknall())
+        self.assertEqual(g.funken_gain(), 3)
+        g.score = D(10) ** (URKNALL_LOG * 2)
+        self.assertEqual(g.funken_gain(), 48)
+        g.nodes.add("funkenflug")
+        self.assertEqual(g.funken_gain(), 96)
+
+    def test_first_urknall_resets(self):
+        g = self.ready(up=D(500), p_mult=D(1e9))
+        g.promo_xp["tempo"] = 2 ** 9 - 1      # Level 9
+        g.challenges_done.add("kurz")
+        g.gens[0].bought = 3
+        g.rebuy["tempo_plus"] = 2
+        self.assertEqual(g.urknall(), 3)
+        self.assertEqual((g.funken, g.funken_total, g.urknalls), (3, 3, 1))
+        self.assertEqual(g.upgrades, {"auto_buy", "chronik"})  # Meilenstein 1
+        self.assertEqual(g.up, 0)
+        self.assertEqual(g.promo_levels()["tempo"], 4)  # Meilenstein 1: Hälfte
+        self.assertEqual(g.challenges_done, set())
+        self.assertEqual(g.gens[0].bought, 0)
+        self.assertEqual(g.rebuy["tempo_plus"], 0)
+        self.assertEqual((g.score, g.p_mult), (0, 1))
+        self.assertIn("urknall", g.events)
+        self.assertFalse(g.urknall())  # Punkte sind weg
+
+    def test_milestones(self):
+        g = self.ready(urknalls=19)
+        g.promo_xp["tempo"] = 2 ** 40 - 1   # Level 40
+        g.challenges_done.add("kurz")
+        g.urknall()
+        self.assertEqual(g.up, 100)                   # ab 2
+        self.assertEqual(g.challenges_done, {"kurz"})  # ab 5
+        self.assertEqual(g.promo_levels()["tempo"], 36)  # ab 12: 90 % der Level
+        self.assertIn("grenzbruch", g.upgrades)        # ab 20
+        self.assertEqual(g.slots(), 4)                 # 2 + Meilensteine 3 und 8
+
+    def test_stars_only_before_first_infinity(self):
+        from kreislauf.infinity import INF_LIMIT
+        g = Game()
+        self.assertFalse(g.toggle_star("lehrer"))     # vor dem ersten Urknall
+        g = self.ready()
+        g.urknall()
+        self.assertTrue(g.toggle_star("lehrer"))
+        self.assertTrue(g.toggle_star("schmied"))
+        self.assertFalse(g.toggle_star("dynamo"))     # nur 2 Plätze
+        self.assertEqual(g.rings[0].cost_ratio, D("1.15"))
+        g.score = INF_LIMIT
+        g.infinity()
+        self.assertFalse(g.toggle_star("lehrer"))     # nach der ersten Unendlichkeit gesperrt
+        self.assertIn("lehrer", g.stars)
+
+    def test_star_effects(self):
+        g = Game(urknalls=3, funken_total=D(99), p_mult=PROMOTION_MIN * 1000)
+        base_speed, base_gain = g.modifiers().speed, g.modifiers().gain
+        g.stars |= {"laeufer", "sammler"}
+        self.assertAlmostEqual(g.modifiers().speed, base_speed * 4)
+        self.assertAlmostEqual(float(g.modifiers().gain), float(base_gain) * 10, places=6)
+        g.stars.add("lehrer")
+        self.assertEqual(g.promo_effects(), promotion_effects({k: 10 for k in g.promo_xp}))
+
+    def test_erinnerung_keeps_three_quarters(self):
+        g = self.ready()
+        g.nodes.add("erinnerung")
+        g.promo_xp["ertrag"] = 2 ** 20 - 1   # Level 20
+        g.urknall()
+        self.assertEqual(g.promo_levels()["ertrag"], 15)
+
+    def test_nodes_need_parents_and_funken(self):
+        g = Game(funken=D(3))
+        self.assertFalse(g.buy_node("nachgluehen"))   # braucht Glut
+        self.assertTrue(g.buy_node("glut"))
+        self.assertTrue(g.buy_node("nachgluehen"))
+        self.assertEqual(g.funken, 0)
+        self.assertAlmostEqual(g.modifiers().speed, 3.0)
+        self.assertTrue(g.has("glut"))
+
+    def test_u_challenges(self):
+        g = self.ready()
+        g.urknall()
+        self.assertTrue(g.start_u_challenge("einsamkeit"))
+        self.assertFalse(g.start_u_challenge("gegenwind"))  # nur eine
+        self.assertEqual(g.max_rings(), 6)
+        g.abort_u_challenge()
+        g.start_u_challenge("gegenwind")
+        g.p_exp = D(2)
+        self.assertEqual(g.exponent(), D("1.6"))  # 2 × 0,8
+        g.upgrades.add("grenzbruch")
+        from kreislauf.urknall import URKNALL_MIN
+        g.score = URKNALL_MIN
+        g.urknall()
+        self.assertIn("gegenwind", g.u_challenges_done)
+        self.assertIsNone(g.u_challenge)
+        self.assertEqual(g.modifiers().exp_add, D("0.05"))
+
+    def test_stillstand_stops_generators(self):
+        g = self.ready()
+        g.urknall()
+        g.upgrades.add("gens")
+        g.up = D(10)
+        g.start_u_challenge("stillstand")
+        self.assertFalse(g.buy_generator(0))
+
+    def test_auto_urknall(self):
+        g = self.ready()
+        g.tick(0.1)
+        self.assertEqual(g.urknalls, 0)              # ohne Uhrwerk nicht
+        g = self.ready()
+        g.nodes.add("uhrwerk")
+        g.tick(0.1)
+        self.assertEqual(g.urknalls, 1)
+
+    def test_save_roundtrip_v6(self):
+        g = Game(funken=D(4), funken_total=D(9), urknalls=2, urknall_infs=1)
+        g.nodes |= {"glut"}
+        g.stars |= {"lehrer"}
+        g.u_challenge = "einsamkeit"
+        g.u_challenges_done |= {"stillstand"}
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        for k in ("funken", "funken_total", "urknalls", "nodes", "stars", "u_challenge", "u_challenges_done", "urknall_infs"):
+            self.assertEqual(getattr(h, k), getattr(g, k), k)
