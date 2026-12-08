@@ -69,19 +69,27 @@ from .urknall import (
 
 SAVE_VERSION = 9
 
-# name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
+# name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs
 RING_DEFS = [
-    ("Rot", D(5), D("1.18"), 0.25, "red"),
-    ("Orange", D(150), D("1.22"), 0.125, "orange"),
-    ("Gelb", D(2_500), D("1.26"), 0.083, "yellow"),
-    ("Grün", D(50_000), D("1.30"), 0.0625, "green"),
-    ("Türkis", D("5e6"), D("1.34"), 0.05, "turquoise"),
-    ("Cyan", D("5e9"), D("1.38"), 0.0417, "cyan"),
-    ("Blau", D("1e13"), D("1.42"), 0.0357, "blue"),
-    ("Violett", D("5e16"), D("1.46"), 0.03125, "purple"),
-    ("Pink", D("1e21"), D("1.50"), 0.0278, "pink"),
-    ("Weiß", D("1e28"), D("1.54"), 0.025, "white"),
+    ("Rot", D(5), D("1.18"), 0.25, "red", ONE),
+    ("Orange", D(150), D("1.22"), 0.125, "orange", ONE),
+    ("Gelb", D(2_500), D("1.26"), 0.083, "yellow", ONE),
+    ("Grün", D(50_000), D("1.30"), 0.0625, "green", ONE),
+    ("Türkis", D("5e6"), D("1.34"), 0.05, "turquoise", ONE),
+    ("Cyan", D("5e9"), D("1.38"), 0.0417, "cyan", ONE),
+    ("Blau", D("1e13"), D("1.42"), 0.0357, "blue", ONE),
+    ("Violett", D("5e16"), D("1.46"), 0.03125, "purple", ONE),
+    ("Pink", D("1e21"), D("1.50"), 0.0278, "pink", ONE),
+    ("Weiß", D("1e28"), D("1.54"), 0.025, "white", ONE),
+    # Urknall-Ringe: erst nach dem ersten Urknall, teurer, mit eigenem Zuwachs-Faktor
+    ("Nebel", D("1e40"), D("1.58"), 0.0227, "nebel", D(3)),
+    ("Komet", D("1e60"), D("1.62"), 0.0208, "komet", D(10)),
+    ("Nova", D("1e85"), D("1.66"), 0.0192, "nova", D(30)),
+    ("Pulsar", D("1e115"), D("1.70"), 0.0179, "pulsar", D(100)),
+    ("Quasar", D("1e150"), D("1.74"), 0.0167, "quasar", D(300)),
+    ("Kern", D("1e190"), D("1.78"), 0.0156, "kern", D(1000)),
 ]
+BASE_RINGS = 10          # so viele Ringe gibt es vor dem ersten Urknall
 
 START_LEVEL = 5          # Rot startet mit 5 Leveln, Ascension setzt auf 5 zurück
 UNLOCK_LEVEL = 10        # nächster Ring wird bei Level 10 des vorigen freigeschaltet
@@ -513,7 +521,7 @@ class Game:
 
     def ring_gain(self, r: Ring, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
-        return BASE_MULT_GAIN * mods.asc_power ** r.asc * mods.gain
+        return BASE_MULT_GAIN * mods.asc_power ** r.asc * mods.gain * RING_DEFS[r.index][5]
 
     # --- abgeleitete Werte ------------------------------------------------
     def mult_product(self) -> D:
@@ -544,7 +552,7 @@ class Game:
         return self.income_per_lap(mods) * D(repr(self.laps_per_second(mods)))
 
     def max_rings(self) -> int:
-        n = len(self.rings)
+        n = len(self.rings) if self.urknalls else BASE_RINGS
         if self.u_challenge == "einsamkeit":
             n = 6
         if self.challenge == "fuenf":

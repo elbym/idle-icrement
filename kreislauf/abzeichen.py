@@ -63,11 +63,14 @@ def _zaehle(wert, schwellen) -> int:
     return sum(wert >= s for s in schwellen)
 
 
+GRUNDRINGE = 10  # „alle Ringe“ heißt: die Ringe vor dem Urknall (game.BASE_RINGS)
+
+
 def _ringmeister(g) -> int:
-    frei = len(g.unlocked_rings())
-    if frei >= len(g.rings) and all(r.asc > 0 for r in g.rings):
+    frei = sum(1 for r in g.unlocked_rings() if r.index < GRUNDRINGE)
+    if frei >= GRUNDRINGE and all(r.asc > 0 for r in g.rings[:GRUNDRINGE]):
         return 3
-    return 2 if frei >= len(g.rings) else 1 if frei >= 5 else 0
+    return 2 if frei >= GRUNDRINGE else 1 if frei >= 5 else 0
 
 
 def _schattenlaeufer(g) -> int:

@@ -16,6 +16,7 @@ from . import hilfe
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, farbe, titel
 from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
+    BASE_RINGS,
     PRESTIGE_MIN,
     PROMOTION_MIN,
     PROMOTIONS,
@@ -49,6 +50,13 @@ COLORS = {
     "purple": (135, curses.COLOR_MAGENTA),
     "pink": (213, curses.COLOR_MAGENTA),
     "white": (255, curses.COLOR_WHITE),
+    # Urknall-Ringe
+    "nebel": (183, curses.COLOR_MAGENTA),
+    "komet": (117, curses.COLOR_CYAN),
+    "nova": (220, curses.COLOR_YELLOW),
+    "pulsar": (201, curses.COLOR_MAGENTA),
+    "quasar": (48, curses.COLOR_GREEN),
+    "kern": (202, curses.COLOR_RED),
 }
 
 GLOBAL_HELP = "[Tab] Ansicht  [b] alles kaufen  [A] alle Ascensions  [p] Prestige  [u] Unendlichkeit  [s] speichern  [q] beenden"
@@ -1008,20 +1016,21 @@ class App:
         )
         self.put(y, 1, head, dim)
         y += 1
-        for r in g.rings:
-            if y >= bottom:
-                break
-            if not g.is_unlocked(r.index):
-                if r.index < g.max_rings():
-                    prev = g.rings[r.index - 1]
-                    self.put(y, 2, f"   ? {r.name}: gesperrt – {prev.name} auf Level {UNLOCK_LEVEL} bringen", dim)
-                else:
-                    self.put(y, 2, "   ✕ weitere Ringe sind in dieser Herausforderung gesperrt", dim)
-                break
+        frei = g.unlocked_rings()
+        # Zeile für den nächsten gesperrten Ring (oder die Sperre durch eine Herausforderung)
+        hinweis = ""
+        n = len(frei)
+        if n < g.max_rings():
+            hinweis = f"   ? {g.rings[n].name}: gesperrt – {g.rings[n - 1].name} auf Level {UNLOCK_LEVEL} bringen"
+        elif n < (len(g.rings) if g.urknalls else BASE_RINGS):
+            hinweis = "   ✕ weitere Ringe sind in dieser Herausforderung gesperrt"
+        first, count = self.scroll(y, bottom - (1 if hinweis else 0), len(frei))
+        for r in frei[first:first + count]:
             sel = r.index == self.sel["ringe"]
             col = self.color(r.color)
             x = self.cursor(y, sel)
-            x = self.put(y, x, f"{(r.index + 1) % 10} {r.name:<8}", col | curses.A_BOLD if sel else col)
+            taste = (r.index + 1) % 10 if r.index < 10 else " "
+            x = self.put(y, x, f"{taste} {r.name:<8}", col | curses.A_BOLD if sel else col)
             x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
             speed = g.ring_speed(r, mods)
             x = self.put(y, x, self.bar(r.progress, speed, bar_w, r.index), col)
@@ -1033,6 +1042,8 @@ class App:
                 afford = g.score >= r.cost
                 self.put(y, x, fmt(r.cost), self.color("ok") if afford else dim)
             y += 1
+        if hinweis and y < bottom:
+            self.put(y, 2, hinweis, dim)
 
     def draw_befoerderung(self, y: int, bottom: int) -> None:
         g = self.game

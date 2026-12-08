@@ -47,6 +47,19 @@ spürbar schneller und bekommt neue Werkzeuge.
   praktisch zu (ein echter Stand hatte 1 von 3 Plätzen belegt). Jetzt wartet sie bis
   zu `STAR_GRACE` (120 s), solange Plätze frei sind; Kopfzeile 3 zeigt „☆ Sterne frei“.
   Ein Zeitlimit statt „warten, bis belegt“, damit offline nichts stillsteht.
+- **Urknall-Ringe** (2026-12-08): 6 Ringe nach dem ersten Urknall (Nebel 1e40/1,58/×3 …
+  Kern 1e190/1,78/×1000 auf den Mult-Zuwachs). Simulation (Referenz-Bot, 18 h):
+
+  | Urknall | ohne | ×3 … ×1000 | ×10 … ×1e6 |
+  |---|---|---|---|
+  | 2 | 13:06 | 12:02 | 11:58 |
+  | 3 | 15:35 | 13:39 | 13:27 |
+  | 4 | 17:40 | 14:52 | 14:35 |
+  | 5–7 | – | 15:51 / 16:44 / 17:40 | 15:31 / 16:25 / 17:19 |
+
+  Die Faktoren ändern wenig; die Wirkung kommt von den 6 weiteren Faktoren im
+  Produkt der Ring-Mults (hoch Exponent). Durchläufe pendeln sich bei ~55 min ein.
+  Hebel für langsamer: höhere Grundkosten, nicht kleinere Faktoren.
 - **Anteile der Formel im Verlauf** (2026-12-08, Spielstand Version 9):
   `Game.wirkung()` misst, wie viele Stellen jeder Teil zu den Punkten/s beiträgt
   (Kopfzeile färbt danach, Verlauf zeichnet die Anteile mit `f`). Aufgezeichnet wird
@@ -64,9 +77,10 @@ spürbar schneller und bekommt neue Werkzeuge.
 | Durchlauf | Dauer | Funken insgesamt danach |
 |---|---|---|
 | bis 1. Urknall | 8 h 28 | 3 |
-| 2 | 4 h 37 | 6 |
-| 3 | 2 h 29 | 12 |
-| 4 | 2 h 05 | 18 |
+| 2 | 3 h 34 | 6 |
+| 3 | 1 h 36 | 12 |
+| 4 | 1 h 13 | 18 |
+| 5–7 | je ~55 min | 24 / 30 / 36 |
 
 Der Bot löst den Urknall aus, sobald er mindestens so viele Funken bringt wie
 der letzte (Auto-Urknall-Schwelle ×1, seit Version 8; Durchläufe 2 und 3 sind

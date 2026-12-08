@@ -67,6 +67,44 @@ class RingTests(unittest.TestCase):
         self.assertLess(g.score, min(r.cost for r in g.unlocked_rings()))
 
 
+class UrknallRingTests(unittest.TestCase):
+    def test_erst_nach_dem_urknall(self):
+        from kreislauf.game import BASE_RINGS, UNLOCK_LEVEL
+        g = Game()
+        self.assertEqual(len(g.rings), 16)
+        for r in g.rings[:BASE_RINGS]:
+            r.level = UNLOCK_LEVEL
+        self.assertFalse(g.is_unlocked(BASE_RINGS))
+        g.urknalls = 1
+        self.assertTrue(g.is_unlocked(BASE_RINGS))
+        self.assertFalse(g.is_unlocked(BASE_RINGS + 1))
+
+    def test_mehr_effekt_und_teurer(self):
+        g = Game(urknalls=1)
+        weiss, nebel, kern = g.rings[9], g.rings[10], g.rings[15]
+        self.assertGreater(nebel.cost, weiss.cost)
+        self.assertGreater(nebel.cost_ratio, weiss.cost_ratio)
+        self.assertEqual(g.ring_gain(nebel), g.ring_gain(weiss) * 3)
+        self.assertEqual(g.ring_gain(kern), g.ring_gain(weiss) * 1000)
+
+    def test_alter_spielstand_mit_zehn_ringen(self):
+        g = Game()
+        g.rings[9].level = 33
+        d = g.to_dict()
+        d["rings"] = d["rings"][:10]
+        h = Game.from_dict(d)
+        self.assertEqual(len(h.rings), 16)
+        self.assertEqual(h.rings[9].level, 33)
+        self.assertEqual(h.rings[10].level, 0)
+
+    def test_ringmeister_zaehlt_die_grundringe(self):
+        from kreislauf.abzeichen import _ringmeister
+        g = Game(urknalls=1)
+        for r in g.rings[:10]:
+            r.level, r.asc = 10, 1
+        self.assertEqual(_ringmeister(g), 3)          # Urknall-Ringe müssen nicht dabei sein
+
+
 class MilestoneTests(unittest.TestCase):
     def test_thresholds(self):
         self.assertEqual(milestones_for(0), 0)
