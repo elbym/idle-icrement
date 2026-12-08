@@ -573,30 +573,45 @@ class ChronikTest(unittest.TestCase):
 
 
 class BalkenTest(unittest.TestCase):
-    def test_breite_und_lauf(self):
+    def test_fuellstand(self):
         from kreislauf.diagramm import balken
         for p in (0.0, 0.01, 0.3, 0.999, 1.0):
-            b = balken(p, 0.5, 10, 4, 0.0)
+            b = balken(p, 0.1, 10, 4, 0.0)
             self.assertEqual(len(b), 12)
             self.assertTrue(all(0x2580 <= ord(c) <= 0x259F for c in b[1:-1]), b)
-        self.assertEqual(balken(0.5, 0.5, 4, 4, 0.0), "[██░░]")
-        self.assertEqual(balken(0.5625, 0.5, 4, 4, 0.0), "[██▎░]")
-        # voll: Pendel startet links, ist nach einer halben Periode (10 s bei ▒) rechts
-        self.assertEqual(balken(0.0, 10, 4, 4, 0.0), "[▒███]")
-        self.assertEqual(balken(0.0, 10, 4, 4, 10.0), "[███▒]")
-        self.assertIn("▞", balken(0.0, 1e30, 4, 4, 1.0))
-        self.assertEqual(len(balken(0.0, 1e250, 20, 4, 123.4, 9)), 22)
+        self.assertEqual(balken(0.5, 0.1, 4, 4, 0.0), "[██░░]")
+        self.assertEqual(balken(0.5625, 0.1, 4, 4, 0.0), "[██▎░]")
+
+    def test_welle(self):
+        from kreislauf.diagramm import balken
+        # ab einer Runde in 2 s (bzw. 8 Bildern) ist der Balken voll und pendelt
+        self.assertEqual(balken(0.3, 0.4, 10, 4, 0.0), "[███░░░░░░░]")   # 2,5 s je Runde: Füllstand
+        self.assertEqual(balken(0.3, 0.5, 10, 4, 0.0), "[▒▓████████]")     # Start links
+        self.assertEqual(balken(0.3, 0.5, 10, 4, 24.0), "[████████▓▒]")    # halbe Pendel-Dauer: rechts
+        self.assertEqual(balken(0.3, 0.2, 10, 30, 0.0)[1], "█")            # 30 Bilder/s: wieder Füllstand
+        # je mehr Runden/s, desto heller: █ → ▓ → ▒ → ░
+        self.assertEqual(balken(0, 1e7, 8, 4, 0.0), "[▒▓▓▓▓▓▓▓]")
+        self.assertEqual(balken(0, 1e30, 8, 4, 0.0), "[░▒▒▒▒▒▒▒]")
+        self.assertEqual(balken(0, 1e200, 8, 4, 0.0), "[▒░░░░░░░]")
+        for t in (0.0, 3.3, 17.8, 123.4):
+            for ring in range(10):
+                self.assertEqual(len(balken(0, 1e250, 20, 4, t, ring)), 22)
+
+    def test_ruhig(self):
+        from kreislauf.diagramm import LAUF_STUFEN, pendel_x
+        # bei 4 Bildern/s bewegt sich die Mitte pro Bild höchstens ein Feld
+        for *_, dauer in LAUF_STUFEN:
+            schritte = [abs(pendel_x(20, dauer, (i + 1) / 4, 9) - pendel_x(20, dauer, i / 4, 9)) for i in range(400)]
+            self.assertLess(max(schritte), 1.0)
 
     def test_pendel_laufen_auseinander_und_treffen_sich(self):
-        from kreislauf.diagramm import balken
-        # zwei Ringe über 10 Minuten in Zehntelsekunden: mal gleich, mal weit auseinander
-        abstand = [abs(balken(0, 10, 20, 4, i / 10, 0).index("▒") - balken(0, 10, 20, 4, i / 10, 1).index("▒"))
-                   for i in range(6000)]
-        self.assertGreater(abstand.count(0), 100)
+        from kreislauf.diagramm import pendel_x
+        # zwei Ringe über 20 Minuten in Zehntelsekunden: mal gleich, mal weit auseinander
+        abstand = [abs(pendel_x(20, 48.0, i / 10, 0) - pendel_x(20, 48.0, i / 10, 1)) for i in range(12000)]
+        self.assertGreater(sum(a < 0.5 for a in abstand), 100)
         self.assertGreater(max(abstand), 15)
-        # über eine Phase der Schwebung: lange Strecken im Gleichschritt
         gleich = max(len(s) for s in "".join("x" if a <= 1 else " " for a in abstand).split())
-        self.assertGreater(gleich, 50)   # > 5 s fast übereinander
+        self.assertGreater(gleich, 50)   # zeitweise > 5 s fast übereinander
 
 
 class HilfeTest(unittest.TestCase):

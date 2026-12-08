@@ -52,7 +52,7 @@ def _bekannt(g: Game) -> dict[str, bool]:
 
 def _regeln(g: Game) -> list[Zeile]:
     erste = ", ".join(str(m) for m in MILESTONE_FIRST)
-    lauf = ", ".join(f"{z} ab {plain_simple(ab)}" if ab else z for ab, z, _ in reversed(LAUF_STUFEN))
+    lauf = ", ".join(plain_simple(st[0]) for st in reversed(LAUF_STUFEN) if st[0])
     k = _bekannt(g)
     z: list[Zeile] = [
         ("h", "Ringe"),
@@ -64,9 +64,10 @@ def _regeln(g: Game) -> list[Zeile]:
         ("", f"• Ascension [a]: An der Level-Obergrenze ({BASE_CAP}, +{CAP_PER_ASC} je Ascension) fällt "
              f"der Ring auf Level {START_LEVEL} zurück. Sein Mult wächst danach {plain_simple(ASC_POWER)}-mal "
              "schneller, Level werden teurer."),
-        ("", "• Der Balken zeigt die laufende Runde. Schafft ein Ring mehr als eine Runde pro Bild, "
-             f"ist er voll und ein Zeichen pendelt darin hin und her; je schneller, desto rascher (Runden/s: {lauf}). "
-             "Jeder Ring pendelt etwas anders, so laufen die Zeichen auseinander und treffen sich ab und zu."),
+        ("", "• Der Balken zeigt die laufende Runde. Ist eine Runde zu kurz, um zuzusehen, ist er voll "
+             "und eine weiche Welle pendelt darin hin und her; ab " + lauf + " Runden/s wird der Balken "
+             "heller und ruhiger, bis er nur noch aus ░ besteht. Jeder Ring pendelt etwas anders, so laufen die Wellen auseinander und "
+             "treffen sich ab und zu."),
         ("h", "Prestige"),
         ("", f"• Ab {plain_simple(PRESTIGE_MIN)} Punkten [p]: Punkte und Ringe fangen von vorn an. Dafür steigen "
              f"Prestige-Mult (×{plain_simple(PRESTIGE_BASE)} je Zehnerpotenz mehr Punkte) und Exponent dauerhaft."),

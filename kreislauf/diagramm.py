@@ -107,28 +107,50 @@ def log_ticks(v0: float, v1: float, min_ticks: int = 3) -> list[float]:
 BLOCK_VOLL = "█"
 BLOCK_LEER = "░"
 _ACHTEL = " ▏▎▍▌▋▊▉"   # Index = Achtel des Feldes; 0 kommt nicht vor (dann ░)
-# Voller Balken: ein Zeichen pendelt als Lücke hin und her (Sinus).
-# (ab Runden/s, Zeichen, Pendel-Frequenz in Hz), schnellste Stufe zuerst
-LAUF_STUFEN = ((1e100, "▚", 0.14), (1e20, "▞", 0.10), (1e6, "░", 0.07), (0.0, "▒", 0.05))
+SCHATTEN = "░▒▓█"     # hell → voll; Index = Helligkeit 0…3
+# Läuft eine Runde schneller ab als RUNDE_SICHTBAR_S oder als so viele Bilder,
+# springt der Füllstand nur noch unruhig hin und her: Dann ist der Balken voll
+# und eine weiche Welle aus Schattierungen pendelt darin (Sinus).
+RUNDE_SICHTBAR_S = 2.0
+RUNDE_SICHTBAR_BILDER = 8
+# Je mehr Runden/s, desto heller und ruhiger der Balken: Grund von █ bis ░,
+# flachere Welle, längere Pendel-Dauer.
+# (ab Runden/s, Grund 0–3 als Index in SCHATTEN, Tiefe der Welle (negativ = dunkler),
+#  Radius in Feldern, Pendel-Dauer in s), schnellste Stufe zuerst.
+# Ganzzahlige Radien halten die Form der Welle beim Gleiten fast gleich.
+LAUF_STUFEN = (
+    (1e100, 0, -1, 1, 90.0),   # ░ mit ▒
+    (1e20, 1, 1, 1, 75.0),     # ▒ mit ░
+    (1e6, 2, 1, 1, 60.0),      # ▓ mit ▒
+    (0.0, 3, 2, 2, 48.0),      # █ mit ▓▒▓
+)
 # Jeder Ring pendelt um diesen Anteil schneller als der vorige und mit eigener
-# Phase: Die Zeichen laufen auseinander und überlagern sich ab und zu (Schwebung).
+# Phase: Die Wellen laufen auseinander und überlagern sich ab und zu (Schwebung).
 PENDEL_VERSATZ = 0.06
 PENDEL_PHASE = 2.4   # Radiant je Ring (etwa der goldene Winkel)
+
+
+def pendel_x(width: int, dauer: float, t: float, ring: int = 0) -> float:
+    """Mitte der Welle (0 … width−1) zur Uhrzeit t."""
+    winkel = 2 * math.pi * (1 + PENDEL_VERSATZ * ring) * t / dauer + PENDEL_PHASE * ring
+    return (width - 1) * (0.5 - 0.5 * math.cos(winkel))
 
 
 def balken(progress: float, speed: float, width: int, fps: float, t: float, ring: int = 0) -> str:
     """Balken mit genau ``width`` + 2 Zeichen.
 
-    Schafft ein Ring mehr als eine Runde pro Bild, sieht man den Fortschritt
-    nicht mehr; dann ist der Balken voll und ein Lauf-Zeichen zeigt je nach
-    Runden/s in Stufe und Tempo die Aktivität (``t`` = Uhrzeit in Sekunden,
-    ``ring`` verstimmt das Pendel gegen die anderen Ringe).
+    Ist eine Runde zu kurz, um ihren Fortschritt zu sehen, ist der Balken voll
+    und eine Welle zeigt die Aktivität; je mehr Runden/s, desto heller und
+    ruhiger (``t`` = Uhrzeit in Sekunden, ``ring`` verstimmt das Pendel).
     """
-    if speed / fps >= 1.0:
-        zeichen, freq = next((z, f) for ab, z, f in LAUF_STUFEN if speed >= ab)
-        winkel = 2 * math.pi * freq * (1 + PENDEL_VERSATZ * ring) * t + PENDEL_PHASE * ring
-        pos = round((width - 1) * (0.5 - 0.5 * math.cos(winkel)))
-        return "[" + BLOCK_VOLL * pos + zeichen + BLOCK_VOLL * (width - pos - 1) + "]"
+    if speed * RUNDE_SICHTBAR_S >= 1.0 or speed / fps * RUNDE_SICHTBAR_BILDER >= 1.0:
+        grund, tiefe, radius, dauer = next(st[1:] for st in LAUF_STUFEN if speed >= st[0])
+        x = pendel_x(width, dauer, t, ring)
+        zellen = []
+        for c in range(width):
+            senke = tiefe * max(0.0, 1 - abs(c - x) / radius)
+            zellen.append(SCHATTEN[min(3, max(0, grund - math.floor(senke + 0.5)))])
+        return "[" + "".join(zellen) + "]"
     voll, rest = divmod(int(min(max(progress, 0.0), 1.0) * width * 8), 8)
     if voll >= width:
         return "[" + BLOCK_VOLL * width + "]"

@@ -81,17 +81,18 @@ In den einzelnen Ansichten:
 - **Ringe:** Es gibt 10 Ringe von Rot bis Weiß. Jedes gekaufte Level macht einen
   Ring schneller. Hat ein Ring Level 10, wird der nächste freigeschaltet.
 - **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
-  (`█▉▊▋▌▍▎▏░`). Schafft ein Ring mehr als eine Runde pro Bild, ist der Balken voll
-  und ein Zeichen pendelt als Zeichen der Aktivität darin hin und her (Sinus: an den
-  Rändern langsam, in der Mitte schnell). Jeder Ring pendelt 6 % schneller als der vorige,
-  daher laufen die Zeichen auseinander und überlagern sich ab und zu wieder:
+  (`█▉▊▋▌▍▎▏░`). Dauert eine Runde kürzer als 2 Sekunden (oder als 8 Bilder), wäre der
+  Füllstand nur ein unruhiges Flackern: Dann ist der Balken voll und eine weiche Welle aus
+  Schattierungen pendelt darin hin und her (Sinus: an den Rändern langsam, in der Mitte
+  schnell). Jeder Ring pendelt 6 % schneller als der vorige, daher laufen die Wellen
+  auseinander und überlagern sich ab und zu wieder. Je mehr Runden/s, desto heller und ruhiger der Balken:
 
-  | Runden/s | Zeichen | Pendel-Dauer (hin und zurück) |
-  |---|---|---|
-  | unter 1e6 | `▒` | 20 s |
-  | ab 1e6 | `░` | 14 s |
-  | ab 1e20 | `▞` | 10 s |
-  | ab 1e100 | `▚` | 7 s |
+  | Runden/s | Grund | Welle | Pendel-Dauer (hin und zurück) |
+  |---|---|---|---|
+  | unter 1e6 | `█` | `▓▒▓` | 48 s |
+  | ab 1e6 | `▓` | `▒` | 60 s |
+  | ab 1e20 | `▒` | `░` | 75 s |
+  | ab 1e100 | `░` | `▒` | 90 s |
 - **Punkte pro Runde** = (Produkt aller Ring-Multiplikatoren × Prestige-Mult) ^ Exponent.
   Jede Runde erhöht außerdem den Multiplikator des Rings um seinen Zuwachs (`+…`).
 - **Meilensteine (★):** Je mehr Level eines Rings im aktuellen Prestige-Durchlauf
