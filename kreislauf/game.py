@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, AUSGESCHLAFEN_S
 from .chronik import History, progress_index
+from .diagramm import FUELL_ASC
 from .karten import (
     AUTO_FRIST,
     BONUS,
@@ -87,7 +88,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 10
+SAVE_VERSION = 11
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -209,6 +210,7 @@ class Ring:
     cap_step: int = CAP_PER_ASC
     ratio_add: D = ZERO
     cost_mult: D = ONE   # Roguelike-Karten
+    runden: int = 0      # gedrehte Runden, nur für den Füllbalken (nicht gespeichert)
 
     def __post_init__(self) -> None:
         if self.cost_base == 0:
@@ -380,6 +382,7 @@ class Game:
     wirkung_verlauf: dict[str, History] = field(default_factory=dict)  # Anteil (%) je Teil der Formel
     last_saved: float = field(default_factory=time.time)
     abzeichen: dict[str, int] = field(default_factory=dict)   # Schlüssel -> höchste Stufe, nie zurückgesetzt
+    ascensions: int = 0            # alle Ascensions zusammen, nie zurückgesetzt (Füllbalken)
     rogue: Rogue | None = None     # nur im Roguelike-Lauf (eigener Spielstand)
     # nicht gespeichert: neu vergebene Abzeichen für eine Meldung, Zeit bis zur nächsten Prüfung
     neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
@@ -646,6 +649,7 @@ class Game:
             n = int(p)
             r.progress = p - n
             if n:
+                r.runden += n
                 r.mult += self.ring_gain(r, mods) * n
                 laps += n
         if laps:
@@ -874,6 +878,7 @@ class Game:
         if not self.can_ascend(i):
             return False
         self.rings[i].ascend()
+        self.ascensions += 1
         return True
 
     def ascend_all(self) -> int:
@@ -1403,6 +1408,7 @@ class Game:
             "wirkung_verlauf": {k: h.to_dict() for k, h in self.wirkung_verlauf.items()},
             "last_saved": self.last_saved,
             "abzeichen": dict(self.abzeichen),
+            "ascensions": self.ascensions,
             "rogue": self.rogue.to_dict() if self.rogue else None,
         }
 
@@ -1471,6 +1477,9 @@ class Game:
             abzeichen={k: min(int(v), ABZEICHEN_BY_KEY[k].stufen)
                        for k, v in d.get("abzeichen", {}).items() if k in ABZEICHEN_BY_KEY and int(v) > 0},
             rogue=Rogue.from_dict(d["rogue"]) if d.get("rogue") else None,
+            # vor Version 11 unbekannt: Wer schon eine Unendlichkeit hatte, ist über die
+            # Füllbalken-Phase hinaus
+            ascensions=int(d.get("ascensions", FUELL_ASC if int(d.get("infinities", 0)) else 0)),
         )
 
     def save(self, path: str) -> None:

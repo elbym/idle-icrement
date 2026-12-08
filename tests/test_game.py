@@ -658,6 +658,39 @@ class BalkenTest(unittest.TestCase):
             for ring in range(10):
                 self.assertEqual(len(balken(0, 1e250, 20, 4, t, ring)), 22)
 
+    def test_fuellbalken_phase(self):
+        from kreislauf.diagramm import FUELL_ASC, balken, fuell_dauer
+        self.assertEqual(fuell_dauer(0), 8.0)
+        self.assertAlmostEqual(fuell_dauer(FUELL_ASC - 1), 2.0)
+        self.assertIsNone(fuell_dauer(FUELL_ASC))
+        dauern = [fuell_dauer(k) for k in range(FUELL_ASC)]
+        self.assertEqual(dauern, sorted(dauern, reverse=True))   # wird nur schneller
+        # 12 Runden/s, 8 s je Füllung: Paket aus 128 Runden
+        self.assertEqual(balken(0.0, 12.0, 8, 4, 0.0, 0, 64, 8.0), "[████░░░░]")
+        self.assertEqual(balken(0.0, 12.0, 8, 4, 0.0, 0, 128 + 32, 8.0), "[██░░░░░░]")
+        # langsame Runde: wie bisher der Füllstand der Runde
+        self.assertEqual(balken(0.5, 0.1, 4, 4, 0.0, 0, 7, 8.0), "[██░░]")
+        # nach der Phase: Wellen
+        self.assertEqual(balken(0.0, 12.0, 8, 4, 0.0, 0, 64, None)[1:-1].strip("._:"), "")
+
+    def test_runden_und_ascensions_zaehlen(self):
+        g = Game()
+        g.rings[0].level = 1
+        g.tick(10.0)
+        self.assertGreater(g.rings[0].runden, 0)
+        g.rings[0].level = g.rings[0].cap
+        self.assertTrue(g.ascend(0))
+        self.assertEqual(g.ascensions, 1)
+        g._reset_run(); g._reset_infinity(); g._reset_urknall()
+        self.assertEqual(g.ascensions, 1)                  # kein Reset fasst den Zähler an
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.ascensions, 1)
+        old = g.to_dict()
+        del old["ascensions"]
+        self.assertEqual(Game.from_dict(old).ascensions, 0)
+        old["infinities"] = 1
+        self.assertEqual(Game.from_dict(old).ascensions, 100)
+
     def test_ruhig(self):
         from kreislauf.diagramm import FRUEH_DAUER, LAUF_STUFEN, pendel_x
         # bei 4 Bildern/s bewegt sich die Mitte pro Bild höchstens ein Feld

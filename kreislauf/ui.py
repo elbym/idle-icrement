@@ -16,7 +16,7 @@ from itertools import groupby
 from .chronik import EVENTS, plain_lead, reference
 from . import hilfe, numbers
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, farbe, titel
-from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
+from .diagramm import balken, fuell_dauer, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
     PRESTIGE_MIN,
     PROMOTION_MIN,
@@ -1062,7 +1062,7 @@ class App:
             x = self.put(y, x, f"{taste} {r.name:<8}", col | curses.A_BOLD if sel else col)
             x = self.put(y, x, f" {r.level:>4}/{r.cap:<4} {r.asc:>3} ")
             speed = g.ring_speed(r, mods)
-            x = self.put(y, x, self.bar(r.progress, speed, bar_w, r.index), col)
+            x = self.put(y, x, self.bar(r, speed, bar_w), col)
             x = self.put(y, x, f" {fmt(speed)} {fmt(r.mult)} {fmt(g.ring_gain(r, mods))}")
             x = self.put(y, x, f" {r.milestones:>3} {r.next_milestone:>7} ", self.color("warn") if r.milestones else dim)
             if r.at_cap:
@@ -1489,8 +1489,9 @@ class App:
         if beste:
             self.put(y + 2, x, f"Bestzeit: {plain_time(beste[0]['zeit'])} ({beste[0]['karten']} Karten)", dim)
 
-    def bar(self, progress: float, speed: float, width: int, ring: int) -> str:
-        return balken(progress, speed, width, self.fps, time.monotonic(), ring)
+    def bar(self, r, speed: float, width: int) -> str:
+        return balken(r.progress, speed, width, self.fps, time.monotonic(), r.index,
+                      r.runden, fuell_dauer(self.game.ascensions))
 
 def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
     apps = []

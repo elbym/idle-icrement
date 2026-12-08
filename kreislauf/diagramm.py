@@ -114,6 +114,15 @@ SCHATTEN = "░▒▓█"     # hell → voll; Index = Helligkeit 0…3
 # (FRUEH_STUFEN), danach aus Schattierungen (LAUF_STUFEN, nach dem Grenzbruch).
 RUNDE_SICHTBAR_S = 2.0
 RUNDE_SICHTBAR_BILDER = 8
+# Füllbalken-Phase am Anfang: In den ersten FUELL_ASC Ascensions (alle zusammen)
+# bleibt der Balken ein Füllbalken. Ist eine Runde zu kurz, füllt er sich einmal
+# je Paket aus N Runden (N eine Zweierpotenz), sodass eine Füllung etwa
+# fuell_dauer() Sekunden dauert: anfangs FUELL_S_START, alle FUELL_SCHRITT
+# Ascensions etwas weniger, zuletzt FUELL_S_ENDE.
+FUELL_ASC = 100
+FUELL_SCHRITT = 10
+FUELL_S_START = 8.0
+FUELL_S_ENDE = 2.0
 # Frühe Stufen, eine je halbe Zehnerpotenz, schnellste zuerst:
 # (ab Runden/s, Grundmuster (gekachelt), Wellenprofil, Art).
 # Art: "pendel" = Profil mittig am Pendel, "komet" = Profil endet am Pendel und
@@ -150,6 +159,14 @@ PENDEL_VERSATZ = 0.06
 PENDEL_PHASE = 2.4   # Radiant je Ring (etwa der goldene Winkel)
 
 
+def fuell_dauer(ascensions: int) -> float | None:
+    """Sekunden je Füllung in der Füllbalken-Phase, danach None."""
+    if ascensions >= FUELL_ASC:
+        return None
+    stufen = FUELL_ASC // FUELL_SCHRITT - 1
+    return FUELL_S_START * (FUELL_S_ENDE / FUELL_S_START) ** (ascensions // FUELL_SCHRITT / stufen)
+
+
 def pendel_x(width: int, dauer: float, t: float, ring: int = 0) -> float:
     """Mitte der Welle (0 … width−1) zur Uhrzeit t."""
     return (width - 1) * (0.5 - 0.5 * math.cos(_winkel(dauer, t, ring)))
@@ -180,13 +197,21 @@ def _frueh(speed: float, width: int, t: float, ring: int) -> str:
     return "".join(zellen)
 
 
-def balken(progress: float, speed: float, width: int, fps: float, t: float, ring: int = 0) -> str:
+def balken(progress: float, speed: float, width: int, fps: float, t: float, ring: int = 0,
+           runden: int = 0, fuell_s: float | None = None) -> str:
     """Balken mit genau ``width`` + 2 Zeichen.
+
+    Mit ``fuell_s`` (Füllbalken-Phase) zeigt er bei kurzen Runden den Fortschritt
+    eines Pakets aus N Runden (``runden`` = bisher gedrehte Runden des Rings).
 
     Ist eine Runde zu kurz, um ihren Fortschritt zu sehen, ist der Balken voll
     und eine Welle zeigt die Aktivität; das Zeichen hängt von den Runden/s ab (``t`` = Uhrzeit in Sekunden, ``ring`` verstimmt das Pendel).
     """
-    if speed * RUNDE_SICHTBAR_S >= 1.0 or speed / fps * RUNDE_SICHTBAR_BILDER >= 1.0:
+    if fuell_s is not None:
+        if speed * fuell_s > 1.0:
+            n = 1 << math.ceil(math.log2(speed * fuell_s))
+            progress = (runden % n + progress) / n
+    elif speed * RUNDE_SICHTBAR_S >= 1.0 or speed / fps * RUNDE_SICHTBAR_BILDER >= 1.0:
         if speed < BLOCK_AB:
             return "[" + _frueh(speed, width, t, ring) + "]"
         grund, tiefe, radius, dauer = next(st[1:] for st in LAUF_STUFEN if speed >= st[0])

@@ -64,6 +64,15 @@ spürbar schneller und bekommt neue Werkzeuge.
   Ringe spät kaum (ein Prestige-Lauf dauert dann Sekunden). Jetzt gibt es Nebel ab 1,
   Komet ab 2, Nova ab 3, Pulsar ab 5, Quasar ab 8 und Kern ab 12 Urknalls (Grundkosten
   1e300 … 1e2500, Kostenfaktor 2 … 20). Referenz und Simulation stehen noch aus.
+- **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
+  startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
+  Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über
+  Pakete aus 2^k Runden für die ersten 100 Ascensions insgesamt (`Game.ascensions`,
+  nie zurückgesetzt; laut Bot 10 nach 8 min, 50 nach 18, 100 nach 28 min), Füllung
+  8 s → 2 s. Die Ascensions je Ring taugen nicht: Sie fallen bei jedem Prestige auf 0
+  und bleiben bis zum Grenzbruch ≤ 4. (2) Zwölf ASCII-Stufen aus `._:#*` je halbe
+  Zehnerpotenz bis 1e6 Runden/s (Muster, Komet, zwei Wellen). (3) Schattierungen
+  ab 1e6 (Bot: ~7 h 20, nach dem Grenzbruch). Pendel-Dauer 150–270 s.
 - **Anteile der Formel im Verlauf** (2026-12-08, Spielstand Version 9):
   `Game.wirkung()` misst, wie viele Stellen jeder Teil zu den Punkten/s beiträgt
   (Kopfzeile färbt danach, Verlauf zeichnet die Anteile mit `f`). Aufgezeichnet wird

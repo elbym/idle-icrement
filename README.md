@@ -93,7 +93,14 @@ In den einzelnen Ansichten:
   | Quasar | 8 | 1e1800 | 12 | ×300 |
   | Kern | 12 | 1e2500 | 20 | ×1000 |
 - **Runden-Balken:** zeigt den Fortschritt der laufenden Runde in Achtel-Schritten
-  (`█▉▊▋▌▍▎▏░`). Dauert eine Runde kürzer als 2 Sekunden (oder als 8 Bilder), wäre der
+  (`█▉▊▋▌▍▎▏░`).
+  **Füllbalken-Phase:** In den ersten 100 Ascensions (alle Ringe zusammen, über alle
+  Resets hinweg; laut Referenz-Bot etwa die erste halbe Stunde) bleibt er ein
+  Füllbalken. Ist eine Runde zu kurz, um zuzusehen, füllt er sich einmal je Paket aus
+  N Runden. N ist die kleinste Zweierpotenz, mit der eine Füllung mindestens T Sekunden
+  dauert (also T bis 2T). T beginnt bei 8 s und sinkt alle 10 Ascensions gleichmäßig
+  bis 2 s (8 · (1/4)^(⌊Ascensions/10⌋/9)).
+  Danach gilt: Dauert eine Runde kürzer als 2 Sekunden (oder als 8 Bilder), wäre der
   Füllstand nur ein unruhiges Flackern: Dann ist der Balken voll, und eine Welle pendelt
   darin langsam hin und her (Sinus: an den Rändern langsam, in der Mitte schnell). Unter
   1e6 Runden/s besteht der Balken aus ASCII-Zeichen, erst danach (nach dem Grenzbruch) aus

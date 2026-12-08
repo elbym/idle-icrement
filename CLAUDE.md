@@ -92,7 +92,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 9), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 11), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die

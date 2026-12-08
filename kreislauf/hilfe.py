@@ -12,7 +12,7 @@ import textwrap
 
 from .abzeichen import ABZEICHEN, STUFEN, bekannt, erreicht
 from .chronik import EVENTS
-from .diagramm import BLOCK_AB, FRUEH_STUFEN, LAUF_STUFEN
+from .diagramm import BLOCK_AB, FRUEH_STUFEN, FUELL_ASC, FUELL_S_ENDE, FUELL_S_START, FUELL_SCHRITT, LAUF_STUFEN
 from .game import (
     ASC_POWER,
     BASE_CAP,
@@ -79,7 +79,10 @@ def _regeln(g: Game) -> list[Zeile]:
         ("", f"• Ascension [a]: An der Level-Obergrenze ({BASE_CAP}, +{CAP_PER_ASC} je Ascension) fällt "
              f"der Ring auf Level {START_LEVEL} zurück. Sein Mult wächst danach {plain_simple(ASC_POWER)}-mal "
              "schneller, Level werden teurer."),
-        ("", "• Der Balken zeigt die laufende Runde. Ist eine Runde zu kurz, um zuzusehen, ist er voll "
+        ("", f"• Der Balken zeigt die laufende Runde. In den ersten {FUELL_ASC} Ascensions bleibt er ein "
+             "Füllbalken: Ist eine Runde zu kurz, um zuzusehen, füllt er sich einmal je Paket aus vielen Runden, "
+             f"anfangs in etwa {FUELL_S_START:g} s, alle {FUELL_SCHRITT} Ascensions etwas schneller "
+             f"(zuletzt etwa {FUELL_S_ENDE:g} s). Danach ist er bei zu kurzen Runden voll "
              "und eine Welle pendelt langsam darin hin und her. Bis " + plain_simple(BLOCK_AB) + " Runden/s "
              f"wechselt das Bild in {frueh} Stufen aus . _ : # * (Muster, Komet, zwei Wellen), danach █ mit ▓-Welle; "
              "ab " + lauf + " Runden/s wird der Balken "
