@@ -35,8 +35,10 @@ from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, 
 from . import urknall as ur
 from .urknall import STUFEN as SCHMIEDE_STUFEN, VEREDEL_STUFE
 from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int, plain_time
+from .pool import ACTIVE_SECONDS, Pool, entry_for, partner_dicts
 
 AUTOSAVE_SECONDS = 30
+PUBLISH_SECONDS = 10   # so oft bekommt der Verbund-Thread den eigenen Stand
 CONFIRM_SECONDS = 3
 TOP = 5  # erste Zeile des Inhaltsbereichs
 MAIN_W = 120  # Breite der Ansichten; was rechts übrig ist, bekommt das Diagramm
@@ -84,12 +86,14 @@ VIEWS = [
     ("schmiede", "Schmiede", "[↑↓] wählen  [Enter] Schmiede bauen (Funken) / Ring veredeln / Stufe kaufen (Asche)  [b] alles kaufen"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
     ("roguelike", "Roguelike", "[1-5] Karte nehmen  [v] Malus verwerfen  [↑↓] Option  [+/-] ändern  [n] neuer Lauf  [w] Spielstand wechseln"),
+    ("verbund", "Verbund", "[a] jetzt abgleichen"),
 ]
 # Kurznamen, wenn die Reiter-Leiste nicht in die Zeile passt
 VIEW_SHORT = {
     "ringe": "Ringe", "befoerderung": "Bef.", "upgrades": "Upgr.", "generatoren": "Gen.",
     "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "schmiede": "Schm.", "sterne": "Sterne",
     "roguelike": "Rogue",
+    "verbund": "Verb.",
 }
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
@@ -125,9 +129,12 @@ AUTOMATIONS = [
 
 
 class App:
-    def __init__(self, stdscr, game: Game, save_path: str, fps: float, message: str = ""):
+    def __init__(self, stdscr, game: Game, save_path: str, fps: float, message: str = "", pool: Pool | None = None):
         self.scr = stdscr
         self.game = game
+        self.pool = pool
+        self.pool_version = -1
+        self.last_publish = 0.0
         self.save_path = save_path
         self.fps = max(0.5, min(fps, 30.0))
         self.view = "ringe"
@@ -229,6 +236,8 @@ class App:
             if now - last_save >= AUTOSAVE_SECONDS:
                 self.save()
                 last_save = now
+            if self.pool:
+                self.pool_step(now)
             self.draw()
             key = self.scr.getch()  # blockiert bis Taste oder Zeitlimit
             if key == -1:
@@ -236,6 +245,19 @@ class App:
             if not self.handle(key):
                 break
         self.save()
+
+    def pool_step(self, now: float) -> None:
+        """Eigenen Stand weitergeben und neuen Schnappschuss übernehmen (beides billig).
+
+        Nur das normale Spiel nimmt am Verbund teil, der Roguelike-Lauf nicht."""
+        if self.game.rogue is not None:
+            return
+        if now - self.last_publish >= PUBLISH_SECONDS:
+            self.pool.publish(entry_for(self.game))
+            self.last_publish = now
+        if self.pool.version != self.pool_version:
+            self.pool_version = self.pool.version
+            self.game.set_partners(partner_dicts(self.pool.partners()))
 
     def melde_abzeichen(self) -> None:
         """Eine Meldung für alle neuen Abzeichen; eine laufende Meldung wird ergänzt, nicht verdrängt."""
@@ -275,6 +297,8 @@ class App:
             views.append("sterne")
         if g.rogue or g.has("kartenspiel"):
             views.append("roguelike")
+        if self.pool and g.rogue is None:
+            views.append("verbund")
         return views
 
     def switch_view(self, step: int) -> None:
@@ -299,6 +323,7 @@ class App:
             "sterne": len(STARS),
             "schmiede": 1 + self.game.ringe_verfuegbar() + len(SCHMIEDE_STUFEN),
             "roguelike": 3 if self.game.rogue else 1,
+            "verbund": 1,
         }[self.view]
 
     # --- Eingabe ----------------------------------------------------------
@@ -752,7 +777,9 @@ class App:
         schatten = f"Schatten: {plain_lead(lead):<22}"
         if lead is not False and x + len(schatten) + 2 <= x_score:
             attr = self.color("ok") if lead is None or lead >= 0 else self.color("warn")
-            self.put(0, x, schatten, attr)
+            x = self.put(0, x, schatten, attr)
+            if g.partners and x + 11 <= x_score:
+                self.put(0, x + 1, "⚭ Verbund", self.color("inf"))
 
         # Zeile 1: Ansichten
         x = 1
@@ -1060,6 +1087,8 @@ class App:
                 row += f"{diff:>+6}'"
             self.put(y + 3 + i, x, row, 0 if mine is not None else dim)
         self.put(y + 4 + len(EVENTS), x, "± in Minuten, + = du warst schneller", dim)
+        if g.partners:
+            self.put(y + 1, x, "⚭ Verbund aktiv, der Schatten spielt allein", self.color("inf"))
 
     @staticmethod
     def _clock(t) -> str:
@@ -1528,6 +1557,51 @@ class App:
             self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
             y += 1
 
+    # --- Verbund ------------------------------------------------------------
+    def _key_verbund(self, key: int) -> None:
+        if key in (ord("a"), ord("A")) and self.pool:
+            self.pool.publish(entry_for(self.game))
+            self.pool.sync_now()
+            self.flash("Abgleich gestartet")
+
+    def draw_verbund(self, y: int, bottom: int) -> None:
+        from .game import VB_MAX_N, VB_SOG_MAX
+        g, pool = self.game, self.pool
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        self.put(y, 1, f"Ordner: {pool.root}", dim)
+        self.put(y + 1, 1, f"Dieser Rechner: {g.pool_name} ({g.pool_id})", dim)
+        if pool.busy:
+            state, attr = "Abgleich läuft …", dim
+        elif pool.last_ok is None:
+            state, attr = "noch kein erfolgreicher Abgleich", self.color("warn")
+        else:
+            state, attr = f"letzter Abgleich vor {fmt_time(time.time() - pool.last_ok).strip()}", self.color("ok")
+        x = self.put(y + 2, 1, state, attr)
+        if pool.last_error:
+            self.put(y + 2, x + 3, f"Fehler: {pool.last_error}", self.color("warn"))
+
+        n = len(g.partners)
+        self.put(y + 4, 1, "Boni", bold)
+        self.put(y + 5, 3, f"Partner-Bonus  Runden/s ×{fmt(g.vb_speed)}   {n} aktive Partner (zählen bis {VB_MAX_N})")
+        lag = g.verbund_lag()
+        self.put(y + 6, 3, f"Sog            Ertrag   ×{fmt(g.vb_gain)}   UP ×{fmt(g.vb_up)}"
+                           f"   Rückstand zum Besten {fmt(lag)} (voll ab {VB_SOG_MAX:.0f})")
+
+        self.put(y + 8, 1, f"  {'Name':<17}{'Fortschritt':>12}  {'Urknalls':>12}  {'zuletzt':>12}", bold)
+        rows = [(g.pool_name + " (du)", g.progress(), g.urknalls, None)]
+        rows += [(p["name"], p["fortschritt"], p["urknalls"], p["zeit"])
+                 for p in sorted(g.partners, key=lambda p: -p["fortschritt"])]
+        now = time.time()
+        yy = y + 9
+        for name, prog, urk, zeit in rows:
+            if yy >= bottom:
+                break
+            ago = "jetzt" if zeit is None else fmt_time(max(0.0, now - zeit))
+            self.put(yy, 1, f"  {name:<17}{fmt(prog)}  {fmt_int(urk)}  {ago:>12}", bold if zeit is None else 0)
+            yy += 1
+        if not g.partners and yy < bottom:
+            self.put(yy + 1, 3, f"Noch keine aktiven Partner (Eintrag nicht älter als {ACTIVE_SECONDS // 3600} h).", dim)
+
     # --- Roguelike ----------------------------------------------------------------
     def _normal_path(self) -> str:
         p = self.save_path
@@ -1536,6 +1610,7 @@ class App:
     def wechsle(self, game: Game, path: str, text: str) -> None:
         """Anderen Spielstand übernehmen (der bisherige ist schon gespeichert)."""
         self.game, self.save_path = game, path
+        self.pool_version = -1   # Partner beim nächsten Bild neu übernehmen
         self._diagramm_cache, self._formel_cache, self._hilfe_cache = ((), []), (-1, []), ((), [])
         self.beste_gewinne = {}
         self.sel = {k: 0 for k, _, _ in VIEWS}
@@ -1552,7 +1627,7 @@ class App:
             ziel, name = rogue_save_path(normal), "Roguelike-Lauf"
         try:
             if os.path.exists(ziel):
-                game, text = oeffne(ziel)
+                game, text = oeffne(ziel, verbund=self.pool is not None and ziel == normal)
             elif self.game.rogue:
                 game, text = Game(), ""
             else:
@@ -1691,13 +1766,15 @@ class App:
         return balken(r.progress, speed, width, self.fps, time.monotonic(), r.index,
                       r.runden, fuell_dauer(self.game.ascensions))
 
-def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
+def run(game: Game, save_path: str, fps: float, message: str = "", pool: Pool | None = None) -> None:
     apps = []
 
     def _main(stdscr):
-        apps.append(App(stdscr, game, save_path, fps, message))
+        apps.append(App(stdscr, game, save_path, fps, message, pool))
         apps[0].run()
 
+    if pool:
+        pool.start()
     try:
         curses.wrapper(_main)
     except KeyboardInterrupt:
@@ -1705,3 +1782,10 @@ def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
             apps[0].save()
         else:
             game.save(save_path)
+    finally:
+        if pool:
+            print("Verbund: letzter Abgleich …", flush=True)
+            last = apps[0].game if apps else game
+            if last.rogue is None:   # der Roguelike-Lauf zählt nicht im Verbund
+                pool.publish(entry_for(last))
+            pool.stop()

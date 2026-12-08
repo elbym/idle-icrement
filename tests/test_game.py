@@ -1403,3 +1403,74 @@ class GeneratorKaufTests(unittest.TestCase):
         self.assertGreater(n, 1)
         self.assertLess(g.up, min(x.cost for x in g.gens))      # nichts mehr bezahlbar
         self.assertEqual(Game(up=D(10_000)).generatoren_kaufen(), 0)   # ohne Upgrade „gens“ nichts
+class VerbundTest(unittest.TestCase):
+    def partner(self, fortschritt, pid="a1b2c3d4"):
+        return {"id": pid, "name": "P", "fortschritt": fortschritt, "urknalls": 0, "zeit": 0.0}
+
+    def test_ohne_partner_kein_bonus(self):
+        g = Game()
+        base = g.modifiers()
+        g.set_partners([])
+        self.assertEqual(g.vb_speed, 1.0)
+        self.assertEqual(g.vb_gain, D(1))
+        self.assertEqual(g.modifiers().speed, base.speed)
+
+    def test_partner_bonus_gedeckelt(self):
+        from kreislauf.game import VB_MAX_N, VB_PARTNER
+        g = Game()
+        g.set_partners([self.partner(0.0)])
+        self.assertAlmostEqual(g.vb_speed, 1 + VB_PARTNER)
+        g.set_partners([self.partner(0.0, f"0000000{i}") for i in range(9)])
+        self.assertAlmostEqual(g.vb_speed, 1 + VB_PARTNER * VB_MAX_N)
+        self.assertAlmostEqual(g.modifiers().speed, Game().modifiers().speed * g.vb_speed)
+
+    def test_sog_nur_bei_rueckstand_und_gedeckelt(self):
+        from kreislauf.game import VB_SOG_DIGITS, VB_SOG_MAX, VB_SOG_UP
+        g = Game(best_score=D("1e50"))
+        g.set_partners([self.partner(40.0)])        # Partner liegt hinten
+        self.assertEqual((g.vb_gain, g.vb_up), (D(1), D(1)))
+        g.set_partners([self.partner(70.0)])        # knapp 20 Punkte Rückstand
+        s = (70.0 - g.progress()) / VB_SOG_MAX
+        self.assertAlmostEqual(float(log10(g.vb_gain)), VB_SOG_DIGITS * s, places=5)
+        self.assertAlmostEqual(float(g.vb_up), 1 + VB_SOG_UP * s, places=5)
+        g.set_partners([self.partner(1e9)])         # gefälschter Riesenwert
+        self.assertAlmostEqual(float(log10(g.vb_gain)), VB_SOG_DIGITS, places=5)
+        self.assertAlmostEqual(float(g.vb_up), 1 + VB_SOG_UP, places=5)
+
+    def test_sog_auf_up(self):
+        g = Game(score=D("1e309"))
+        g.challenges_done |= {"teuer"}
+        base = g.up_gain()
+        g.set_partners([self.partner(1e9)])
+        self.assertGreater(g.up_gain(), base)
+
+    def test_sog_hilft_beim_aufholen(self):
+        g, h = Game(), Game()
+        h.set_partners([self.partner(100.0)])
+        for _ in range(300):
+            for x in (g, h):
+                x.tick(1.0)
+                x.buy_all()
+        self.assertGreater(h.progress(), g.progress() + 5)
+        self.assertLess(h.progress(), 100.0 + 1)
+
+    def test_save_roundtrip_v7(self):
+        g = Game(pool_id="a1b2c3d4", pool_name="Laptop")
+        g.set_partners([self.partner(12.5, "deadbeef")])
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual((h.pool_id, h.pool_name, h.partners), (g.pool_id, g.pool_name, g.partners))
+        self.assertEqual(h.vb_speed, g.vb_speed)
+
+    def test_migration_v15(self):
+        d = Game().to_dict()
+        d["version"] = 15
+        for k in ("pool_id", "pool_name", "partners"):
+            del d[k]
+        g = Game.from_dict(d)
+        self.assertEqual((g.pool_id, g.pool_name, g.partners), ("", "", []))
+        self.assertEqual(g.vb_speed, 1.0)
+
+    def test_kaputte_partner_werden_uebergangen(self):
+        d = Game().to_dict()
+        d["partners"] = [{"id": "x"}, "unsinn", self.partner(3.0)]
+        self.assertEqual(len(Game.from_dict(d).partners), 1)

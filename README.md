@@ -27,6 +27,8 @@ python3 -m kreislauf
 | `--save PFAD` | eigener Spielstand (Standard `~/.local/share/kreislauf-idle/save.json`) |
 | `--status` | Offline-Zeit nachrechnen, Stand ausgeben, ohne Oberfläche beenden |
 | `--reset` | Spielstand löschen und neu beginnen |
+| `--pool ORDNER` | Verbund: mit anderen Rechnern über ein Git-Repository spielen (siehe unten) |
+| `--name NAME` | Verbund: Anzeigename dieses Rechners (wird gespeichert) |
 
 Das Spiel speichert alle 30 Sekunden und beim Beenden. Startest du es später wieder,
 rechnet es die verpasste Zeit nach (bis zu 24 Stunden).
@@ -116,6 +118,28 @@ Was zurücksetzt, braucht immer eine Bestätigung: Taste zweimal drücken.
   Man kann ihn schlagen.
 - **Zahlen lesen:** `1,234e  56` heißt 1,234 · 10^56. Jede Zahl ist gleich breit, das Komma
   steht immer an derselben Stelle – so springt beim Hochzählen nichts.
+
+---
+
+## Mit mehreren Rechnern spielen (Verbund)
+
+Mehrere Rechner können ihren Fortschritt über ein gemeinsames Git-Repository teilen.
+Jeder spielt sein eigenes Spiel; wer Partner hat, wird schneller, und wer hinten liegt,
+wird nach vorn gezogen. Die Rechner verbinden sich nicht direkt miteinander.
+
+1. Ein leeres, privates Repository anlegen (z. B. auf GitHub).
+2. Auf jedem Rechner klonen und dafür sorgen, dass `git push` ohne Rückfrage klappt
+   (SSH-Schlüssel ohne Passphrase-Abfrage oder gespeicherter Token):
+   ```bash
+   git clone git@github.com:NAME/kreislauf-pool.git ~/kreislauf-pool
+   ```
+3. Spielen mit:
+   ```bash
+   python3 -m kreislauf --pool ~/kreislauf-pool --name Laptop
+   ```
+
+Die Ansicht **Verbund** zeigt Partner, Boni, den letzten Abgleich und Fehler; `[a]`
+gleicht sofort ab. Formeln unter „Nachschlagen“.
 
 ---
 
@@ -442,6 +466,35 @@ Ebenen und die geheimen erscheinen dort erst, wenn du sie kennst bzw. hast.
 </details>
 
 <details>
+<summary><b>⚭ Verbund</b></summary>
+
+Das Spiel speichert keine Zugangsdaten und fragt nie nach einem Passwort. Es ruft nur
+`git` im Ordner von `--pool` auf: alle 5 Minuten (und beim Beenden) `pull`, die eigene
+Datei `pool/<Kennung>.json` schreiben, `commit`, `push`. Jeder Rechner schreibt nur seine
+eigene Datei, daher gibt es keine Konflikte. Fehlt das Netz, rechnet das Spiel mit dem
+letzten bekannten Stand weiter. Ohne `--pool` gibt es keine Verbund-Boni; der
+Roguelike-Lauf nimmt nicht teil.
+
+Ein Partner ist **aktiv**, wenn sein Eintrag höchstens 24 Stunden alt ist. Verglichen
+wird der Fortschrittswert der Chronik.
+
+| Bonus | Wirkung |
+|---|---|
+| Partner-Bonus | Runden/s × (1 + 0,75 · aktive Partner), höchstens 4 Partner (×4) |
+| Sog | s = min(Rückstand zum besten Partner, 400) / 400; Mult-Zuwachs × 10^s, UP × (1 + 2·s) |
+
+Der Sog hilft nur dem, der hinten liegt, und verschwindet, sobald er aufgeholt hat. In der
+Simulation (Referenz-Strategie) erreicht ein Neuling, dessen Partner schon einen Urknall
+hinter sich hat, die erste Unendlichkeit nach etwa 50 Minuten (allein 3 h 10) und den
+ersten Urknall nach etwa 3 h 30 (allein 8 h 20). Zwei gleichzeitig startende Rechner
+sind je etwa 20 % schneller.
+
+Offline gilt der zuletzt bekannte Stand der Partner. Der Schatten spielt weiter allein;
+ist der Verbund aktiv, steht „⚭ Verbund“ daneben.
+
+</details>
+
+<details>
 <summary><b>Zahlendarstellung</b></summary>
 
 Jede Zahl ist genau 12 Zeichen breit, jede Stelle steht immer in derselben Spalte:
@@ -483,4 +536,5 @@ Die Referenz nach jeder Balance-Änderung neu erzeugen. Stufenplan, Entscheidung
 Simulationsergebnisse stehen in [docs/plan.md](docs/plan.md).
 
 **Ausbaustufen:** ✅ Ringe, Ascension, Prestige · ✅ Meilensteine, Beförderung ·
-✅ Unendlichkeit · ✅ Grenzbruch · ✅ Chronik und Schatten · ✅ Urknall · ✅ Abzeichen
+✅ Unendlichkeit · ✅ Grenzbruch · ✅ Chronik und Schatten · ✅ Urknall · ✅ Abzeichen ·
+✅ Verbund

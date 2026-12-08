@@ -95,7 +95,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 15
+SAVE_VERSION = 16
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -164,6 +164,14 @@ AUTO_TAKT = 1.0   # s Spielzeit: so oft entscheidet die Automatik (wie der Refer
 AUTO_RESETS = ("prestige", "promote", "infinity", "urknall")   # Reihenfolge wie die Zähler in tick()
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
+
+# Verbund (mehrere Rechner teilen ihren Fortschritt, siehe pool.py)
+VB_PARTNER = 0.75    # Runden/s × (1 + 0,75 · aktive Partner)
+VB_MAX_N = 4         # höchstens so viele Partner zählen
+# Sog: Anteil s = min(Rückstand zum besten Partner, VB_SOG_MAX) / VB_SOG_MAX
+VB_SOG_MAX = 400.0   # Rückstand in Fortschrittspunkten, ab dem der Sog voll wirkt
+VB_SOG_DIGITS = 1.0  # Mult-Zuwachs × 10^(VB_SOG_DIGITS · s)
+VB_SOG_UP = 2.0      # UP × (1 + VB_SOG_UP · s)
 
 
 def milestones_for(bought: int) -> int:
@@ -421,9 +429,17 @@ class Game:
     _prestige_cache: tuple = field(default=(None, None), repr=False, compare=False)
     _einkommen_cache: tuple = field(default=(None, None), repr=False, compare=False)
     _karten_version: int = field(default=0, repr=False, compare=False)
+    # Verbund
+    pool_id: str = ""              # Kennung dieses Rechners im Pool ("" = nie benutzt)
+    pool_name: str = ""
+    partners: list[dict] = field(default_factory=list)   # letzter Schnappschuss der aktiven Partner
+    vb_speed: float = field(default=1.0, repr=False, compare=False)   # abgeleitet, nicht gespeichert
+    vb_gain: D = field(default=ONE, repr=False, compare=False)
+    vb_up: D = field(default=ONE, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.apply_rules()
+        self.update_verbund()
 
     # --- Regeln aus Herausforderungen ---------------------------------------
     def apply_rules(self) -> None:
@@ -556,7 +572,7 @@ class Game:
         if self.star("laeufer"):
             speed *= 1 + self.urknalls
         w = self.karten()
-        speed = min(MAX_SPEED, speed * w.speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
+        speed = min(MAX_SPEED, speed * w.speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000) * self.vb_speed)
         aufwind = 2.0 + 4.0 * self.plus("asc_plus") if self.has("asc_plus") else 0.0
         asc_power = (eff["aufstieg"] + aufwind + w.asc_add) * w.asc_mult
         exp_add = ZERO
@@ -578,6 +594,7 @@ class Game:
         if self.has("urfeuer"):
             gain *= 1 + self.funken_total
         gain *= w.gain
+        gain *= self.vb_gain
         p_mult = ONE
         if self.has("prestige_time"):
             p_mult = self.geduld()
@@ -590,6 +607,32 @@ class Game:
             p_mult=p_mult,
         )
 
+    # --- Verbund ------------------------------------------------------------
+    def set_partners(self, partners: list[dict]) -> None:
+        """Schnappschuss der aktiven Partner übernehmen (aus pool.py, über die Oberfläche)."""
+        self.partners = [
+            {"id": str(p["id"]), "name": str(p.get("name", "")), "fortschritt": float(p["fortschritt"]),
+             "urknalls": int(p.get("urknalls", 0)), "zeit": float(p.get("zeit", 0.0))}
+            for p in partners
+        ]
+        self.update_verbund()
+
+    def verbund_lag(self) -> float:
+        """Rückstand zum besten Partner in Fortschrittspunkten (0, wenn man vorn liegt)."""
+        if not self.partners:
+            return 0.0
+        best = max(p["fortschritt"] for p in self.partners)
+        return max(0.0, best - self.progress())
+
+    def update_verbund(self) -> None:
+        """Partner-Bonus und Sog neu berechnen (einmal pro Tick, nicht pro Ring)."""
+        if not self.partners:
+            self.vb_speed, self.vb_gain, self.vb_up = 1.0, ONE, ONE
+            return
+        self.vb_speed = 1.0 + VB_PARTNER * min(len(self.partners), VB_MAX_N)
+        s = round(min(self.verbund_lag(), VB_SOG_MAX) / VB_SOG_MAX, 6)
+        self.vb_gain = D(10) ** D(repr(VB_SOG_DIGITS * s)) if s > 0 else ONE
+        self.vb_up = D(repr(1 + VB_SOG_UP * s)) if s > 0 else ONE
     def geduld(self) -> D:
         """Teil „Zeit“ (Upgrade Geduld): max(√(1 + m), Prestige-Mult^(GEDULD_POWER · log2(1 + m))),
         m = Minuten des Prestige-Laufs. Früh zählt die Wurzel, später wächst er mit dem Prestige-Mult."""
@@ -696,6 +739,8 @@ class Game:
         # Erst ab dem Bild nach dem Erreichen der Grenze: sofortige Auto-Unendlichkeit bekommt genau ×1
         if self.score >= INF_LIMIT and not self.broken():
             self.grenz_zeit += dt
+        if self.partners:
+            self.update_verbund()
         mods = self.modifiers()
         income = self.income_per_lap(mods)
         laps = 0
@@ -1206,7 +1251,7 @@ class Game:
         if self.star("schatz"):
             gain *= 1 + log10(1 + self.funken_total)
         gain *= D(2) ** self.rebuy["up_plus"]
-        return floor(gain * self.break_bonus() * self.grenz_faktor() * self.karten().up)
+        return floor(gain * self.vb_up * self.break_bonus() * self.grenz_faktor() * self.karten().up)
 
     def grenz_faktor(self) -> D:
         """UP-Faktor fürs Warten an der Grenze: wächst langsam bis höchstens ×2."""
@@ -1747,6 +1792,9 @@ class Game:
             "stufen": dict(self.stufen),
             "ascensions": self.ascensions,
             "rogue": self.rogue.to_dict() if self.rogue else None,
+            "pool_id": self.pool_id,
+            "pool_name": self.pool_name,
+            "partners": self.partners,
         }
 
     @classmethod
@@ -1827,6 +1875,9 @@ class Game:
             # vor Version 11 unbekannt: Wer schon eine Unendlichkeit hatte, ist über die
             # Füllbalken-Phase hinaus
             ascensions=int(d.get("ascensions", FUELL_ASC if int(d.get("infinities", 0)) else 0)),
+            pool_id=str(d.get("pool_id", "")),
+            pool_name=str(d.get("pool_name", "")),
+            partners=_load_partners(d.get("partners", [])),
         )
 
     def save(self, path: str) -> None:
@@ -1843,17 +1894,30 @@ class Game:
             return cls.from_dict(json.load(f))
 
 
+def _load_partners(data) -> list[dict]:
+    """Gespeicherte Partner; kaputte Einträge werden übergangen."""
+    out = []
+    for p in data if isinstance(data, list) else []:
+        try:
+            out.append({"id": str(p["id"]), "name": str(p.get("name", "")), "fortschritt": float(p["fortschritt"]),
+                        "urknalls": int(p.get("urknalls", 0)), "zeit": float(p.get("zeit", 0.0))})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
 def rogue_save_path(path: str) -> str:
     """Spielstand des Roguelike-Laufs neben dem normalen: save.json → save-roguelike.json."""
     return os.path.splitext(path)[0] + "-roguelike.json"
 
 
-def oeffne(path: str, hinweis=None) -> tuple[Game, str]:
+def oeffne(path: str, hinweis=None, verbund: bool = False) -> tuple[Game, str]:
     """Spielstand laden und die Zeit seit dem Speichern nachrechnen: (Spiel, Meldung).
 
     ``hinweis(text)`` wird vor dem Nachrechnen aufgerufen (nach langer Pause dauert es spät im
-    Spiel einige Sekunden)."""
+    Spiel einige Sekunden). Ohne ``verbund`` (Option --pool) gibt es keine Verbund-Boni: Die
+    gespeicherten Partner werden vor dem Nachrechnen vergessen."""
     game = Game.load(path)
+    if not verbund:
+        game.set_partners([])
     away = time.time() - game.last_saved
     message = ""
     if away > 10:

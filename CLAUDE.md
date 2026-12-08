@@ -16,7 +16,8 @@ Sprache: Oberfläche, Kommentare, Docstrings, Commit-Nachrichten und Doku sind
 python3 -m kreislauf                       # spielen (Standard: 4 Bilder/s)
 python3 -m kreislauf --fps 2 --save x.json # eigener Spielstand, weniger CPU
 python3 -m kreislauf --status              # Offline-Fortschritt verrechnen, Stand ausgeben
-python3 -m unittest discover -s tests      # alle Tests (~0,1 s)
+python3 -m kreislauf --pool ~/pool-klon    # Verbund: Fortschritt über ein Git-Repository teilen
+python3 -m unittest discover -s tests      # alle Tests (~1 s; der Git-Test in test_pool.py braucht am längsten)
 python3 -m unittest tests.test_game.PrestigeTests.test_prestige_resets_and_rewards  # ein Test
 python3 -m kreislauf --reset               # Spielstand löschen, neu beginnen
 python3 tools/referenz.py 18               # Referenzkurve neu erzeugen (~2 min)
@@ -42,15 +43,25 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/abzeichen.py` | Abzeichen (Daten und Prüfungen, ohne Import von `game`) und die gemeinsamen Abfragen `erreicht()`/`bekannt()` für Ebenen |
 | `kreislauf/hilfe.py` | Texte des Hilfe-Dialogs (`?`/`h`), Zahlen aus den Spielkonstanten, spätere Ebenen erst nach Freischaltung |
 | `kreislauf/ui.py` | curses-Oberfläche: Klasse `App`, Ansichten, Tasten |
+| `kreislauf/pool.py` | Verbund: Einträge `pool/<id>.json`, Git-Abgleich im Hintergrund-Thread (`Pool`) |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
 | `tools/referenz.py` | Referenz-Bot: `step()` ist die Strategie, auch für Balance-Simulationen |
-| `tests/test_game.py` | Unit-Tests (Logik, Zahlenformat, Speichern, Chronik, Urknall) |
+| `tests/test_game.py` | Unit-Tests (Logik, Zahlenformat, Speichern, Chronik, Urknall, Verbund-Boni) |
+| `tests/test_pool.py` | Verbund-Dateien und Abgleich mit einem lokalen Bare-Repository |
 | `docs/plan.md` | Stufenplan, Entscheidungen, Simulationsergebnisse, offene Ideen |
 | `README.md` | Spieler-Doku: Steuerung, alle Formeln und Tabellen |
 
 Ebenen von unten nach oben: Ringe → Prestige → Beförderung → Unendlichkeit (UP)
 → Grenzbruch (Punkte über 2^1024) → Urknall (Funken). Jede Ebene setzt die
 darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
+
+Quer dazu liegt der **Verbund** (`--pool`): Partner-Bonus auf Runden/s und Sog
+(Mult-Zuwachs und UP), solange man hinter dem besten Partner liegt. `game.py`
+kennt Git nicht: Die Oberfläche reicht den Schnappschuss über
+`Game.set_partners()` weiter; `vb_speed`, `vb_gain`, `vb_up` werden einmal pro
+Tick in `update_verbund()` berechnet und nicht gespeichert. Nur das normale
+Spiel nimmt teil, der Roguelike-Lauf nicht; `oeffne(…, verbund=False)` vergisst
+gespeicherte Partner.
 
 ### Muster in `game.py`
 
@@ -104,7 +115,7 @@ darunterliegenden zurück; was bleibt, steht in den `_reset_*`-Methoden.
    begrenzen (es gab schon einen `OverflowError`).
 4. **Spielstände nie kaputt machen.** Beim neuen Feld: `to_dict` +
    `from_dict` mit Standardwert für alte Stände, `SAVE_VERSION` erhöhen
-   (aktuell 15), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
+   (aktuell 16), Roundtrip- und Migrations-Test ergänzen. Gespeichert wird
    atomar über `os.replace`.
 5. **Automatik darf keinen Fortschritt vernichten.** Beispiel: An der Grenze
    (vor dem Grenzbruch) setzt `automate()` nichts zurück, sonst ginge die
