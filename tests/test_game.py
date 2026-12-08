@@ -991,3 +991,115 @@ class FormelTests(unittest.TestCase):
         d = g.to_dict()
         del d["wirkung_verlauf"]                     # Stand bis Version 8
         self.assertEqual(Game.from_dict(d).wirkung_verlauf, {})
+
+
+class RoguelikeTests(unittest.TestCase):
+    def lauf(self):
+        g = Game.neuer_rogue()
+        g.rogue.seed = 7
+        return g
+
+    def test_start_mit_bonus_hand(self):
+        g = self.lauf()
+        g.tick(1.0)
+        self.assertEqual(g.rogue.hand_art, "bonus")
+        self.assertEqual(len(g.rogue.hand), 4)
+        self.assertEqual(len(set(g.rogue.hand)), 4)
+
+    def test_wahl_wirkt_und_laeuft_ab(self):
+        g = self.lauf()
+        g.tick(1.0)
+        g.rogue.hand = ["rueckenwind"]
+        speed = g.modifiers().speed
+        self.assertTrue(g.rogue_waehle(0))
+        self.assertEqual(g.rogue.hand, [])
+        self.assertAlmostEqual(g.modifiers().speed, speed * 3)
+        g.total_time += 30 * 60
+        g.rogue_tick()
+        self.assertEqual(g.rogue.aktiv, [])
+        self.assertAlmostEqual(g.modifiers().speed, speed)
+
+    def test_kosten_karte(self):
+        g = self.lauf()
+        cost = g.rings[0].cost
+        g.rogue.hand = ["rabatt"]
+        g.rogue_waehle(0)
+        self.assertEqual(g.rings[0].cost, cost / 100)
+        g.prestiges = 0
+        g._reset_run()                                  # auch nach einem Prestige
+        self.assertEqual(g.rings[0].cost_mult, D("0.01"))
+
+    def test_malus_hand_wird_nach_frist_gezogen_und_gibt_glueck(self):
+        from kreislauf.karten import MALUS_FRIST
+        g = self.lauf()
+        g.tick(1.0)
+        g.rogue.hand, g.rogue.hand_art = ["gegenwind", "rost", "steuer", "zoll"], "malus"
+        g.total_time += MALUS_FRIST
+        g.rogue_tick()
+        self.assertEqual(g.rogue.hand, [])
+        self.assertEqual(len(g.rogue.aktiv), 1)
+        self.assertEqual(g.rogue.glueck, 1)
+
+    def test_naechste_ziehung(self):
+        from kreislauf.karten import MIN_ABSTAND, ZIEHUNG_VOR_INF
+        g = self.lauf()
+        g.tick(1.0)
+        g.rogue.hand = []
+        self.assertFalse(g.rogue_faellig())
+        g.total_time += ZIEHUNG_VOR_INF
+        self.assertTrue(g.rogue_faellig())               # vor der ersten Unendlichkeit: Zeit
+        g.rogue_ziehe()
+        g.rogue.hand = []
+        g.infinities = 5
+        self.assertFalse(g.rogue_faellig())              # Mindestabstand
+        g.total_time += MIN_ABSTAND
+        self.assertTrue(g.rogue_faellig())
+
+    def test_neu_laden_wuerfelt_nicht_neu(self):
+        g = self.lauf()
+        g.tick(1.0)
+        h = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+        self.assertEqual(h.rogue.hand, g.rogue.hand)
+        self.assertEqual(h.rogue.stapel, g.rogue.stapel)
+        g.rogue_waehle(0)
+        h.rogue_waehle(0)
+        g.rogue.hand = h.rogue.hand = []
+        g.total_time = h.total_time = 3600
+        g.rogue_ziehe()
+        h.rogue_ziehe()
+        self.assertEqual(g.rogue.hand, h.rogue.hand)
+
+    def test_ziel_und_bestenliste_und_neuer_lauf(self):
+        g = self.lauf()
+        g.infinities = 1
+        g.total_time = 1234
+        g.rogue_tick()
+        self.assertEqual(g.rogue.geschafft, 1234)
+        self.assertEqual(g.rogue.bestenliste[0]["zeit"], 1234)
+        h = Game.neuer_rogue(g)
+        self.assertEqual(h.rogue.bestenliste, g.rogue.bestenliste)
+        self.assertIsNone(h.rogue.geschafft)
+
+    def test_normales_spiel_ohne_karten(self):
+        g = Game()
+        self.assertIsNone(g.rogue)
+        g.tick(1.0)
+        self.assertIsNone(Game.from_dict(json.loads(json.dumps(g.to_dict()))).rogue)
+
+    def test_jede_karte_laesst_sich_nehmen(self):
+        from kreislauf.karten import KARTE
+        for key in KARTE:
+            g = self.lauf()
+            g.upgrades |= {"gens", "challenges", "grenzbruch"}
+            g.score = D("1e400")
+            g.up = D(1000)
+            g.tick(1.0)
+            g.rogue.hand = [key]
+            self.assertTrue(g.rogue_waehle(0), key)
+            for _ in range(5):
+                g.tick(1.0)
+            g.infinity()
+            g.prestige()
+            g.total_time += 3600
+            g.tick(1.0)
+            self.assertGreaterEqual(g.score, 0, key)

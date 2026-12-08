@@ -60,8 +60,13 @@ def _mantissa(x: Decimal) -> tuple[str, str]:
     return whole, frac
 
 
+VERDECKT = False   # Malus „Blindflug“: fmt() und fmt_int() zeigen nur „???“ (die Oberfläche schaltet)
+
+
 def fmt(x) -> str:
     """Zahl mit fester Breite (NUM_WIDTH Zeichen), Komma als Dezimaltrennzeichen."""
+    if VERDECKT:
+        return f"{'???':>{INT_DIGITS}}{'':<{NUM_WIDTH - INT_DIGITS}}"
     x = _dec(x)
     if x.is_nan() or x.is_infinite():
         return f"{'?':>{NUM_WIDTH}}"
@@ -81,6 +86,8 @@ def fmt(x) -> str:
 
 def fmt_int(n) -> str:
     """Ganze Zahl mit fester Breite; die letzte Ziffer steht, wo bei fmt() das Komma steht."""
+    if VERDECKT:
+        return fmt(0)
     n = int(n)
     if abs(n) < 10 ** (INT_DIGITS + 1 + FRAC_DIGITS):
         return f"{n:>{INT_DIGITS + 1 + FRAC_DIGITS}}" + " " * EXP_WIDTH

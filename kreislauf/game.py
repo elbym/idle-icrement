@@ -32,11 +32,31 @@ import heapq
 import json
 import math
 import os
+import random
 import time
 from dataclasses import dataclass, field
 
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, AUSGESCHLAFEN_S
 from .chronik import History, progress_index
+from .karten import (
+    AUTO_FRIST,
+    BONUS,
+    GLUECK_MAX,
+    HAND,
+    KARTE,
+    KEINE,
+    MALUS,
+    MALUS_FRIST,
+    MIN_ABSTAND,
+    ZIEHUNG_VOR_INF,
+    Aktiv,
+    Rogue,
+    Wirkung,
+    naechste_art,
+    neuer_lauf,
+    summe,
+    ziehe,
+)
 from .infinity import (
     BREAK_UP_POWER,
     CHALLENGE_BY_KEY,
@@ -49,7 +69,7 @@ from .infinity import (
     REBUYS,
     UPGRADE_BY_KEY,
 )
-from .numbers import D, ONE, ZERO, floor, log10
+from .numbers import D, ONE, ZERO, floor, log10, plain, plain_time
 from .urknall import (
     BASE_SLOTS,
     GEDAECHTNIS_LEVELS,
@@ -67,7 +87,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 9
+SAVE_VERSION = 10
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs
 RING_DEFS = [
@@ -185,6 +205,7 @@ class Ring:
     cap_base: int = BASE_CAP
     cap_step: int = CAP_PER_ASC
     ratio_add: D = ZERO
+    cost_mult: D = ONE   # Roguelike-Karten
 
     def __post_init__(self) -> None:
         if self.cost_base == 0:
@@ -212,11 +233,11 @@ class Ring:
 
     @property
     def cost_ratio(self) -> D:
-        return RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc + self.ratio_add
+        return max(D("1.01"), RING_DEFS[self.index][2] + COST_RATIO_PER_ASC * self.asc + self.ratio_add)
 
     @property
     def cost(self) -> D:
-        return self.cost_base * self.cost_ratio ** (self.level - self.start_level)
+        return self.cost_base * self.cost_ratio ** (self.level - self.start_level) * self.cost_mult
 
     @property
     def milestones(self) -> int:
@@ -356,12 +377,16 @@ class Game:
     wirkung_verlauf: dict[str, History] = field(default_factory=dict)  # Anteil (%) je Teil der Formel
     last_saved: float = field(default_factory=time.time)
     abzeichen: dict[str, int] = field(default_factory=dict)   # Schlüssel -> höchste Stufe, nie zurückgesetzt
+    rogue: Rogue | None = None     # nur im Roguelike-Lauf (eigener Spielstand)
     # nicht gespeichert: neu vergebene Abzeichen für eine Meldung, Zeit bis zur nächsten Prüfung
     neue_abzeichen: list = field(default_factory=list, repr=False, compare=False)
     abzeichen_timer: float = field(default=0.0, repr=False, compare=False)
     # nicht gespeichert: Summe der Anteile seit dem letzten Verlaufswert (eine Stichprobe pro Sekunde)
     wirkung_summe: dict = field(default_factory=dict, repr=False, compare=False)
     wirkung_n: int = field(default=0, repr=False, compare=False)
+    # nicht gespeichert: zusammengerechnete Wirkung der Karten (Schlüssel, Wirkung) und Änderungszähler
+    _karten: tuple = field(default=((), None), repr=False, compare=False)
+    _karten_version: int = field(default=0, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.apply_rules()
@@ -374,15 +399,27 @@ class Game:
         if self.star("schmied"):
             ratio -= D("0.03")
         short = self.challenge == "kurz"
+        w = self.karten()
         for r in self.rings:
-            r.ratio_add = ratio
-            r.cap_base = 50 if short else BASE_CAP
+            r.ratio_add = ratio + w.ratio_add
+            r.cap_base = max(20, (50 if short else BASE_CAP) + w.cap_add)
             r.cap_step = 5 if short else CAP_PER_ASC
+            r.cost_mult = w.cost
 
     # --- Boni -----------------------------------------------------------------
     def has(self, upgrade: str) -> bool:
         """Unendlichkeits-Upgrade oder Knoten des Funken-Baums gekauft."""
         return upgrade in self.upgrades or upgrade in self.nodes
+
+    def karten(self) -> Wirkung:
+        """Wirkung der aktiven Roguelike-Karten (außerhalb eines Laufs: keine)."""
+        r = self.rogue
+        if r is None or not r.aktiv:
+            return KEINE
+        key = (int(self.total_time), self.infinities, self._karten_version)
+        if self._karten[0] != key:  # höchstens einmal pro Sekunde neu zusammenrechnen
+            self._karten = (key, summe(r.aktiv, self.total_time, self.infinities))
+        return self._karten[1]
 
     def star(self, key: str) -> bool:
         """Konstellation aktiv."""
@@ -405,16 +442,16 @@ class Game:
         """Wirkung der Boni; ``levels`` (Level aus Erfahrung) für Vorschauen, sonst die aktuellen."""
         if not self.promo_boni_aktiv():
             return promotion_effects({})
-        bonus = self.promo_bonus_levels()
+        bonus = self.promo_bonus_levels() + self.karten().promo_levels
         levels = self.promo_levels() if levels is None else levels
-        return promotion_effects({k: v + bonus for k, v in levels.items()})
+        return promotion_effects({k: max(0, v + bonus) for k, v in levels.items()})
 
     def broken(self) -> bool:
         """Grenzbruch gekauft: Punkte dürfen über die Grenze wachsen."""
         return self.has("grenzbruch")
 
     def energy_power(self) -> D:
-        power = ENERGY_POWER + D("0.02") * self.rebuy["energiefluss"]
+        power = ENERGY_POWER + D("0.02") * self.rebuy["energiefluss"] + self.karten().energy_add
         if self.u_done("stillstand"):
             power += D("0.1")
         return power
@@ -423,7 +460,7 @@ class Game:
         return (ONE + self.energy) ** self.energy_power()
 
     def gen_factor(self) -> D:
-        f = D(2) ** self.rebuy["gen_plus"]
+        f = D(2) ** self.rebuy["gen_plus"] * self.karten().gens
         if self.has("kernkraft"):
             f *= 100
         if self.star("dynamo"):
@@ -467,7 +504,7 @@ class Game:
         return {k: max(0.0, min(1.0, v / top)) for k, v in w.items()}
 
     def gens_active(self) -> bool:
-        return self.has("gens") and self.u_challenge != "stillstand"
+        return self.has("gens") and self.u_challenge != "stillstand" and "gens_off" not in self.karten()
 
     def modifiers(self) -> Modifiers:
         """Sammelt alle globalen Boni."""
@@ -483,8 +520,9 @@ class Game:
             speed *= 3
         if self.star("laeufer"):
             speed *= 1 + self.urknalls
-        speed = min(MAX_SPEED, speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
-        asc_power = eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0)
+        w = self.karten()
+        speed = min(MAX_SPEED, speed * w.speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
+        asc_power = (eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0) + w.asc_add) * w.asc_mult
         exp_add = ZERO
         if self.has("exp1"):
             exp_add += D("0.01")
@@ -495,6 +533,7 @@ class Game:
             exp_add += D("0.05")
         if self.u_done("gegenwind"):
             exp_add += D("0.05")
+        exp_add += w.exp_add
         gain = D(repr(eff["ertrag"])) * self.energy_effect() * D(2) ** self.rebuy["ertrag_plus"]
         if self.has("glut"):
             gain *= 3
@@ -502,6 +541,7 @@ class Game:
             gain *= (1 + self.funken_total) ** D("0.5")
         if self.has("urfeuer"):
             gain *= 1 + self.funken_total
+        gain *= w.gain
         p_mult = ONE
         if self.has("prestige_time"):
             p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
@@ -509,13 +549,16 @@ class Game:
             gain=gain,
             speed=speed,
             asc_power=D(repr(asc_power)),
-            milestone=1.6 if "kurz" in self.challenges_done else MILESTONE_SPEED,
+            milestone=(1.6 if "kurz" in self.challenges_done else MILESTONE_SPEED) + w.milestone_add,
             exp_add=exp_add,
             p_mult=p_mult,
         )
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
+        w = self.karten()
+        if ("nur_rot" in w and r.index) or r.index == w.ring_aus:
+            return 0.0
         speed = RING_DEFS[r.index][3] * r.level * mods.milestone ** r.milestones * mods.speed
         return min(speed, MAX_SPEED)
 
@@ -535,11 +578,16 @@ class Game:
         exp = self.p_exp + mods.exp_add
         if self.u_challenge == "gegenwind":
             exp *= D("0.8")
-        return exp
+        w = self.karten()
+        return max(D("0.1"), exp * w.exp_mult * w.income_pow)
 
     def income_per_lap(self, mods: Modifiers | None = None) -> D:
         mods = mods or self.modifiers()
-        return (self.mult_product() * self.p_mult * mods.p_mult) ** self.exponent(mods)
+        prod = self.mult_product()
+        w = self.karten()
+        if "doppelgaenger" in w:
+            prod *= max(r.mult for r in self.rings)
+        return (prod * self.p_mult * mods.p_mult) ** self.exponent(mods) * w.punkte
 
     def laps_per_second(self, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
@@ -553,6 +601,8 @@ class Game:
 
     def max_rings(self) -> int:
         n = len(self.rings) if self.urknalls else BASE_RINGS
+        if self.karten().ringe_max:
+            n = min(n, self.karten().ringe_max)
         if self.u_challenge == "einsamkeit":
             n = 6
         if self.challenge == "fuenf":
@@ -562,7 +612,7 @@ class Game:
     def is_unlocked(self, i: int) -> bool:
         if i >= self.max_rings():
             return False
-        if i == 0:
+        if i == 0 or "alle_frei" in self.karten():
             return True
         r = self.rings[i]
         prev = self.rings[i - 1]
@@ -575,6 +625,9 @@ class Game:
     def tick(self, dt: float) -> None:
         if dt <= 0:
             return
+        echt, dt = dt, dt * self.karten().zeit   # Zeitraffer: das Spiel läuft schneller, die Uhr nicht
+        if "leck" in self.karten():
+            self.energy *= D(repr(0.98 ** (echt / 60)))
         self._tick_generators(dt)
         mods = self.modifiers()
         income = self.income_per_lap(mods)
@@ -594,18 +647,19 @@ class Game:
                 self.score = INF_LIMIT
             if self.score > self.best_score:
                 self.best_score = self.score
-        self.total_time += dt
+        self.total_time += echt
         self.run_time += dt
         self.inf_time += dt
-        self.urknall_time += dt
+        self.urknall_time += echt
         if self.total_time >= self.history.next_time():
             self.zeichne_wirkung_auf()
             self.history.record(self.total_time, self.progress())
         self.automate()
-        self.abzeichen_timer += dt
-        if self.abzeichen_timer >= 1.0:  # Abzeichen und Anteile höchstens einmal pro Sekunde
+        self.abzeichen_timer += echt
+        if self.abzeichen_timer >= 1.0:  # Abzeichen, Anteile und Karten höchstens einmal pro Sekunde
             self.abzeichen_timer = 0.0
             self.pruefe_abzeichen()
+            self.rogue_tick()
             for name, anteil in self.wirkung_anteile().items():
                 self.wirkung_summe[name] = self.wirkung_summe.get(name, 0.0) + anteil
             self.wirkung_n += 1
@@ -807,7 +861,7 @@ class Game:
         return n
 
     def can_ascend(self, i: int) -> bool:
-        return self.rings[i].at_cap
+        return self.rings[i].at_cap and "no_asc" not in self.karten()
 
     def ascend(self, i: int) -> bool:
         if not self.can_ascend(i):
@@ -832,9 +886,11 @@ class Game:
             # Über der Grenze zählen nur √(zusätzliche Stellen), sonst schaukelt
             # sich Prestige → Punkte → Prestige ins Unendliche auf.
             power = D("0.6") if self.star("ausdauer") else D("0.5")
+            if "ungebremst" in self.karten():
+                power = ONE
             lg = LOG_INF_LIMIT + (lg - LOG_INF_LIMIT) ** power
         lg -= 9
-        return PRESTIGE_BASE ** lg, ONE + lg / PRESTIGE_EXP_DIV
+        return PRESTIGE_BASE ** lg * self.karten().p_gain, ONE + lg / PRESTIGE_EXP_DIV
 
     def can_prestige(self) -> bool:
         if self.score < PRESTIGE_MIN:
@@ -845,6 +901,7 @@ class Game:
     def _reset_run(self) -> None:
         self.score = ZERO
         self.rings = new_rings()
+        self.rings[0].level = max(START_LEVEL, self.karten().start_level)
         self.run_time = 0.0
         self.apply_rules()
 
@@ -856,12 +913,15 @@ class Game:
         self.p_exp = max(self.p_exp, exp)
         self.prestiges += 1
         self.mark("prestige")
+        if "goldregen" in self.karten():
+            self.up += 1
+            self.up_total += 1
         self._reset_run()
         return True
 
     # --- Beförderung ------------------------------------------------------------
     def promotion_allowed(self) -> bool:
-        return self.challenge != "ohne_bef"
+        return self.challenge != "ohne_bef" and "no_promote" not in self.karten()
 
     def promotion_basis(self) -> D:
         """Der höhere Wert aus aktuellem und nächstem Prestige-Mult."""
@@ -925,7 +985,7 @@ class Game:
         if self.star("schatz"):
             gain *= 1 + log10(1 + self.funken_total)
         gain *= D(2) ** self.rebuy["up_plus"]
-        return floor(gain * self.break_bonus())
+        return floor(gain * self.break_bonus() * self.karten().up)
 
     def break_bonus(self) -> D:
         """UP-Faktor für Punkte über der Grenze (nur nach dem Grenzbruch)."""
@@ -970,6 +1030,7 @@ class Game:
             self.mark("challenges")
         self.infinities += 1
         self.urknall_infs += 1
+        self._rogue_unendlichkeit()
         if self.fastest_inf == 0 or self.inf_time < self.fastest_inf:
             self.fastest_inf = self.inf_time
         self._reset_infinity()
@@ -1123,6 +1184,178 @@ class Game:
         return True
 
     # --- Speichern --------------------------------------------------------------
+    # --- Roguelike ---------------------------------------------------------------
+    @classmethod
+    def neuer_rogue(cls, alt: "Game | None" = None) -> "Game":
+        """Neuer Roguelike-Lauf; Einstellungen und Bestenliste des alten Laufs bleiben."""
+        g = cls()
+        g.rogue = neuer_lauf(random.randrange(2**32), alt.rogue if alt else None)
+        return g
+
+    def rogue_tick(self) -> None:
+        """Einmal pro Sekunde: Karten ablaufen lassen, Ziel prüfen, offene Hand, nächste Ziehung."""
+        r = self.rogue
+        if r is None:
+            return
+        jetzt = self.total_time
+        abgelaufen = [a for a in r.aktiv if a.bis is not None and a.bis <= jetzt]
+        if abgelaufen:
+            r.aktiv = [a for a in r.aktiv if a not in abgelaufen]
+            self._rogue_geaendert()
+            for a in abgelaufen:
+                if KARTE[a.key].danach:
+                    self._rogue_aktiviere(KARTE[a.key].danach)
+        self._rogue_ziel()
+        if r.hand:
+            offen = jetzt - r.hand_seit
+            if r.hand_art == MALUS and offen >= MALUS_FRIST:
+                self.rogue_waehle(r.rng("frist").randrange(len(r.hand)))
+            elif r.hand_art == BONUS and r.auto_wahl and offen >= AUTO_FRIST:
+                self.rogue_waehle(max(range(len(r.hand)), key=lambda i: KARTE[r.hand[i]].stufe))
+        elif self.rogue_faellig():
+            self.rogue_ziehe()
+
+    def rogue_faellig(self) -> bool:
+        """Zum Start sofort; vor der ersten Unendlichkeit alle 20 min, danach alle X Unendlichkeiten
+        mit mindestens 5 min Abstand."""
+        r = self.rogue
+        if r.ziehungen == 0:
+            return True
+        seit = self.total_time - r.letzte_zeit
+        if self.infinities == 0:
+            return seit >= ZIEHUNG_VOR_INF
+        return self.infinities - r.letzte_infs >= r.intervall and seit >= MIN_ABSTAND
+
+    def rogue_naechste(self) -> str:
+        """Kurzer Text, wann die nächste Ziehung kommt (für die Anzeige)."""
+        r = self.rogue
+        seit = self.total_time - r.letzte_zeit
+        if self.infinities == 0:
+            return f"in {max(0, int((ZIEHUNG_VOR_INF - seit) // 60))} min (vor der ersten Unendlichkeit alle 20 min)"
+        rest = max(0, r.intervall - (self.infinities - r.letzte_infs))
+        warten = max(0, int((MIN_ABSTAND - seit) // 60))
+        return f"nach {rest} Unendlichkeit(en), frühestens in {warten} min"
+
+    def rogue_ziehe(self) -> None:
+        r = self.rogue
+        art = naechste_art(r)
+        fuenf = art == BONUS and r.fuenfte_karte > 0
+        r.fuenfte_karte -= 1 if fuenf else 0
+        r.hand = ziehe(r, art, HAND + (1 if fuenf else 0))
+        r.hand_waehlen = 2 if fuenf else 1
+        if art == BONUS:
+            r.glueck = 0   # das Glück ist in diese Hand geflossen
+        r.hand_art, r.hand_seit = art, self.total_time
+        r.ziehungen += 1
+        r.letzte_art = (r.letzte_art + [art])[-5:]
+        r.letzte_zeit, r.letzte_infs = self.total_time, self.infinities
+
+    def rogue_waehle(self, i: int) -> bool:
+        """Karte i der offenen Hand nehmen."""
+        r = self.rogue
+        if r is None or not 0 <= i < len(r.hand):
+            return False
+        key = r.hand.pop(i)
+        if r.hand_art == MALUS:
+            r.glueck = min(GLUECK_MAX, r.glueck + 1)
+        r.genommen.append(key)
+        self._rogue_aktiviere(key, gewaehlt=True)
+        r.hand_waehlen -= 1
+        if r.hand_waehlen <= 0:
+            r.hand = []
+        return True
+
+    def rogue_verwerfen(self) -> bool:
+        """Offene Malus-Hand verwerfen („Zweite Chance“)."""
+        r = self.rogue
+        if r is None or r.hand_art != MALUS or not r.hand or r.zweite_chance <= 0:
+            return False
+        r.zweite_chance -= 1
+        r.hand = []
+        return True
+
+    def _rogue_aktiviere(self, key: str, gewaehlt: bool = False) -> None:
+        r = self.rogue
+        k = KARTE[key]
+        if k.zufall:
+            k = KARTE[r.rng("zufall").choice(k.zufall)]
+        stapel = 1
+        if gewaehlt and r.domino > 0 and k.art == BONUS and key != "domino":
+            stapel, r.domino = 2, r.domino - 1
+        w = k.wirkung
+        for zaehler in ("domino", "zweite_chance", "fuenfte_karte"):
+            if zaehler in w:
+                setattr(r, zaehler, getattr(r, zaehler) + w[zaehler] * stapel)
+        if "sofort" in w:
+            for _ in range(stapel):
+                self._rogue_sofort(w["sofort"])
+        if k.minuten != 0:
+            daten = {}
+            if w.get("ring_aus"):
+                daten["ring"] = r.rng("ring").randrange(max(1, len(self.unlocked_rings())))
+            if w.get("zinseszins"):
+                daten["infs"] = self.infinities
+            bis = None if k.minuten is None else self.total_time + k.minuten * 60
+            r.aktiv.append(Aktiv(k.key, bis, stapel, daten))
+        self._rogue_geaendert()
+
+    def _rogue_sofort(self, aktion: str) -> None:
+        r = self.rogue
+        if aktion == "sparschwein":
+            self.score *= D("1e10")
+            if not self.broken():
+                self.score = min(self.score, INF_LIMIT)
+        elif aktion == "abkuerzung":
+            offen = sorted(c for c in CHALLENGE_BY_KEY if c not in self.challenges_done)
+            if self.has("challenges") and offen:
+                self.challenges_done.add(r.rng("abkuerzung").choice(offen))
+            else:
+                self.up *= 2
+        elif aktion == "klon":
+            m = max(x.mult for x in self.rings)
+            for x in self.rings:
+                x.mult = m
+        elif aktion == "jackpot":
+            neu = max(self.up * 100, D(100))
+            self.up_total += neu - self.up
+            self.up = neu
+        elif aktion == "schwarzes_loch":
+            r.aktiv = [a for a in r.aktiv if KARTE[a.key].art != MALUS]
+        elif aktion == "echo":
+            frueher = [k for k in r.genommen[:-1] if KARTE[k].art == BONUS and k != "echo"]
+            if frueher:
+                self._rogue_aktiviere(frueher[-1])
+        elif aktion == "pfaendung":
+            self.up = floor(self.up / 2)
+
+    def _rogue_unendlichkeit(self) -> None:
+        """Karten, die bei jeder Unendlichkeit wirken: Taschendieb, Würfelglück."""
+        r = self.rogue
+        if r is None:
+            return
+        w = self.karten()
+        if "taschendieb" in w:
+            self.up = floor(self.up * D("0.95"))
+        for a in r.aktiv:
+            if KARTE[a.key].wirkung.get("wuerfel"):
+                a.daten["faktor"] = 10 ** r.rng(f"wuerfel{self.infinities}").uniform(-1, 4)
+                self._karten_version += 1
+
+    def _rogue_geaendert(self) -> None:
+        self._karten_version += 1
+        self.apply_rules()
+
+    def rogue_ziel_erreicht(self) -> bool:
+        return {"infinity": self.infinities > 0, "grenzbruch": self.broken(),
+                "urknall": self.urknalls > 0}.get(self.rogue.ziel, False)
+
+    def _rogue_ziel(self) -> None:
+        r = self.rogue
+        if r.geschafft is None and self.rogue_ziel_erreicht():
+            r.geschafft = round(self.total_time)
+            r.bestenliste.append({"ziel": r.ziel, "zeit": r.geschafft, "karten": len(r.genommen)})
+            r.bestenliste = sorted(r.bestenliste, key=lambda e: e["zeit"])[:30]
+
     def to_dict(self) -> dict:
         return {
             "version": SAVE_VERSION,
@@ -1163,6 +1396,7 @@ class Game:
             "wirkung_verlauf": {k: h.to_dict() for k, h in self.wirkung_verlauf.items()},
             "last_saved": self.last_saved,
             "abzeichen": dict(self.abzeichen),
+            "rogue": self.rogue.to_dict() if self.rogue else None,
         }
 
     @classmethod
@@ -1229,6 +1463,7 @@ class Game:
             # vor Version 7 leer: Die erste Prüfung vergibt dann alles, was der Stand schon erfüllt
             abzeichen={k: min(int(v), ABZEICHEN_BY_KEY[k].stufen)
                        for k, v in d.get("abzeichen", {}).items() if k in ABZEICHEN_BY_KEY and int(v) > 0},
+            rogue=Rogue.from_dict(d["rogue"]) if d.get("rogue") else None,
         )
 
     def save(self, path: str) -> None:
@@ -1243,6 +1478,27 @@ class Game:
     def load(cls, path: str) -> "Game":
         with open(path, encoding="utf-8") as f:
             return cls.from_dict(json.load(f))
+
+
+def rogue_save_path(path: str) -> str:
+    """Spielstand des Roguelike-Laufs neben dem normalen: save.json → save-roguelike.json."""
+    return os.path.splitext(path)[0] + "-roguelike.json"
+
+
+def oeffne(path: str) -> tuple[Game, str]:
+    """Spielstand laden und die Zeit seit dem Speichern nachrechnen: (Spiel, Meldung)."""
+    game = Game.load(path)
+    away = time.time() - game.last_saved
+    message = ""
+    if away > 10:
+        infs, up = game.infinities, game.up
+        gained = game.catch_up(away)
+        message = f"Willkommen zurück! {plain_time(away)} offline"
+        if game.infinities > infs:
+            message += f" → {game.infinities - infs}× Unendlichkeit, +{plain(game.up - up)} UP"
+        else:
+            message += f" → +{plain(gained)} Punkte"
+    return game, message
 
 
 def default_save_path() -> str:

@@ -8,11 +8,13 @@ Prozess. curses überträgt beim Neuzeichnen nur geänderte Zeichen.
 from __future__ import annotations
 
 import curses
+import os
+import textwrap
 import time
 from itertools import groupby
 
 from .chronik import EVENTS, plain_lead, reference
-from . import hilfe
+from . import hilfe, numbers
 from .abzeichen import ABZEICHEN, ABZEICHEN_BY_KEY, farbe, titel
 from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
@@ -22,11 +24,14 @@ from .game import (
     PROMOTIONS,
     UNLOCK_LEVEL,
     Game,
+    oeffne,
     promotion_xp_for,
+    rogue_save_path,
 )
 from .infinity import CHALLENGE_BY_KEY, CHALLENGES, INF_LIMIT, REBUYS, UPGRADE_BY_KEY, UPGRADES
+from .karten import BONUS, INTERVALLE, KARTE, MALUS, MALUS_FRIST, STUFEN, ZIELE
 from .urknall import MILESTONES, NODE_BY_KEY, NODES, STARS, U_CHALLENGE_BY_KEY, U_CHALLENGES, URKNALL_MIN
-from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int
+from .numbers import NUM_WIDTH, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, log10, plain, plain_int, plain_time
 
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
@@ -73,11 +78,13 @@ VIEWS = [
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
     ("urknall", "Urknall", "[↑↓] wählen  [Enter] Knoten kaufen / Herausforderung starten (2× drücken)  [x] abbrechen"),
     ("sterne", "Sterne", "[1-8]/[↑↓] wählen  [Enter] Konstellation an/aus (nur bis zur ersten Unendlichkeit nach dem Urknall)"),
+    ("roguelike", "Roguelike", "[1-5] Karte nehmen  [v] Malus verwerfen  [↑↓] Option  [+/-] ändern  [n] neuer Lauf  [w] Spielstand wechseln"),
 ]
 # Kurznamen, wenn die Reiter-Leiste nicht in die Zeile passt
 VIEW_SHORT = {
     "ringe": "Ringe", "befoerderung": "Bef.", "upgrades": "Upgr.", "generatoren": "Gen.",
     "herausforderungen": "Hrsf.", "automatik": "Auto", "verlauf": "Verl.", "urknall": "Urkn.", "sterne": "Sterne",
+    "roguelike": "Rogue",
 }
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
@@ -246,6 +253,7 @@ class App:
             views.append("urknall")
         if g.urknalls > 0:
             views.append("sterne")
+        views.append("roguelike")
         return views
 
     def switch_view(self, step: int) -> None:
@@ -268,6 +276,7 @@ class App:
             "verlauf": 1,
             "urknall": len(NODES) + len(U_CHALLENGES),
             "sterne": len(STARS),
+            "roguelike": 3 if self.game.rogue else 1,
         }[self.view]
 
     # --- Eingabe ----------------------------------------------------------
@@ -334,6 +343,12 @@ class App:
         self.hilfe_scroll = max(0, self.hilfe_scroll)
 
     def _number(self, key: int) -> int | None:
+        i = self._ziffer(key)
+        if i is not None and "spiegel" in self.game.karten():   # Malus „Spiegelschrift“
+            i = 9 - i
+        return i
+
+    def _ziffer(self, key: int) -> int | None:
         """Zifferntaste -> Index (1 -> 0, …, 0 -> 9)."""
         if ord("0") <= key <= ord("9"):
             i = (key - ord("1")) % 10
@@ -663,7 +678,11 @@ class App:
         dim = curses.A_DIM
 
         # Zeile 0: Titel und Punkte
-        self.put(0, 1, "KREISLAUF IDLE", bold)
+        numbers.VERDECKT = "blind" in g.karten()   # Malus „Blindflug“
+        if g.rogue:
+            self.put(0, 1, "KREISLAUF ROGUE", self.color("warn") | bold)   # gleich breit wie der Titel
+        else:
+            self.put(0, 1, "KREISLAUF IDLE", bold)
         if g.can_infinity() and not g.broken():
             rate = f"{'(Grenze erreicht)':<{NUM_WIDTH + 4}}"
         else:
@@ -726,7 +745,9 @@ class App:
         x = self.put(3, 1, "  ".join(parts), dim)
         flags = [CHALLENGE_BY_KEY[c].name for c in (g.challenge,) if c]
         flags += [U_CHALLENGE_BY_KEY[c].name for c in (g.u_challenge,) if c]
-        if flags:
+        if g.rogue and g.rogue.hand and self.view != "roguelike":
+            self.put(3, x + 2, "▣ Karten wählen", self.color("warn") | bold | curses.A_REVERSE)
+        elif flags:
             self.put(3, x + 2, "⚑ " + " + ".join(flags), self.color("warn") | bold)
         elif self.view != "sterne" and g.sterne_frei():
             self.put(3, x + 2, "☆ Sterne frei", self.color("ok") | bold)
@@ -758,6 +779,7 @@ class App:
             if x + 2 <= w - 11:
                 self.put(h - 2, w - 11, "[?] Hilfe", dim)
             self.put(h - 1, 1, self.global_help(), dim)
+        numbers.VERDECKT = False
         scr.refresh()
 
     def draw_abzeichen(self, y: int) -> None:
@@ -1025,7 +1047,10 @@ class App:
         elif n < (len(g.rings) if g.urknalls else BASE_RINGS):
             hinweis = "   ✕ weitere Ringe sind in dieser Herausforderung gesperrt"
         first, count = self.scroll(y, bottom - (1 if hinweis else 0), len(frei))
-        for r in frei[first:first + count]:
+        zeilen = frei[first:first + count]
+        if "kopfstand" in g.karten():   # Malus „Kopfstand“
+            zeilen = zeilen[::-1]
+        for r in zeilen:
             sel = r.index == self.sel["ringe"]
             col = self.color(r.color)
             x = self.cursor(y, sel)
@@ -1301,14 +1326,179 @@ class App:
             self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
             y += 1
 
+    # --- Roguelike ----------------------------------------------------------------
+    def _normal_path(self) -> str:
+        p = self.save_path
+        return p[: -len("-roguelike.json")] + ".json" if p.endswith("-roguelike.json") else p
+
+    def wechsle(self, game: Game, path: str, text: str) -> None:
+        """Anderen Spielstand übernehmen (der bisherige ist schon gespeichert)."""
+        self.game, self.save_path = game, path
+        self._diagramm_cache, self._formel_cache, self._hilfe_cache = ((), []), (-1, []), ((), [])
+        self.beste_gewinne = {}
+        self.sel = {k: 0 for k, _, _ in VIEWS}
+        self.view = "roguelike"
+        self.flash(text, 6)
+
+    def _wechsel(self) -> None:
+        """Zwischen normalem Spiel und Roguelike-Lauf wechseln."""
+        self.save()
+        normal = self._normal_path()
+        if self.game.rogue:
+            ziel, name = normal, "normales Spiel"
+        else:
+            ziel, name = rogue_save_path(normal), "Roguelike-Lauf"
+        try:
+            if os.path.exists(ziel):
+                game, text = oeffne(ziel)
+            elif self.game.rogue:
+                game, text = Game(), ""
+            else:
+                game, text = Game.neuer_rogue(), "Neuer Roguelike-Lauf – die erste Hand liegt gleich offen."
+        except (OSError, ValueError, KeyError) as e:
+            self.flash(f"Spielstand konnte nicht geladen werden: {e}", 8)
+            return
+        self.wechsle(game, ziel, text or f"Weiter mit: {name}")
+
+    def _key_roguelike(self, key: int) -> None:
+        g = self.game
+        r = g.rogue
+        if key in (ord("w"), ord("W")) or (r is None and self._enter(key)):
+            self._wechsel()
+            return
+        if r is None:
+            return
+        i = (key - ord("1")) % 10 if ord("0") <= key <= ord("9") else None   # Karten, nicht Optionen
+        if i is not None and r.hand:
+            name = KARTE[r.hand[i]].name if i < len(r.hand) else ""
+            if g.rogue_waehle(i):
+                self.flash(f"Genommen: {name}" + (" – noch eine wählen" if r.hand else ""))
+        elif key in (ord("v"), ord("V")):
+            if g.rogue_verwerfen():
+                self.flash("Malus-Hand verworfen")
+            else:
+                self.flash("Verwerfen geht nur mit „Zweite Chance“ und offener Malus-Hand")
+        elif key in (ord("n"), ord("N")):
+            if self._confirmed("neuer_lauf", "Neuen Roguelike-Lauf beginnen? Der jetzige ist dann weg. Nochmal [n]."):
+                self.wechsle(Game.neuer_rogue(g), self.save_path, "Neuer Roguelike-Lauf!")
+                self.save()
+        elif key in (ord("+"), ord("-")):
+            step = 1 if key == ord("+") else -1
+            sel = self.sel["roguelike"]
+            if sel == 0:
+                keys = [k for k, _ in ZIELE]
+                r.ziel = keys[(keys.index(r.ziel) + step) % len(keys)]
+            elif sel == 1:
+                idx = INTERVALLE.index(r.intervall) if r.intervall in INTERVALLE else 0
+                r.intervall = INTERVALLE[max(0, min(len(INTERVALLE) - 1, idx + step))]
+            else:
+                r.auto_wahl = not r.auto_wahl
+
+    def _karten_farbe(self, key: str) -> int:
+        k = KARTE[key]
+        if k.art == MALUS:
+            return self.color("red") | (curses.A_BOLD if k.stufe >= 2 else 0)
+        if k.art != BONUS:
+            return self.color("orange") | curses.A_BOLD
+        return [0, self.color("cyan"), self.color("purple") | curses.A_BOLD,
+                self.color("nova") | curses.A_BOLD][k.stufe]
+
+    @staticmethod
+    def _dauer(key: str) -> str:
+        m = KARTE[key].minuten
+        return "dauerhaft" if m is None else "sofort" if m == 0 else f"{m:g} min"
+
+    def draw_roguelike(self, y: int, bottom: int) -> None:
+        g = self.game
+        r = g.rogue
+        dim, bold = curses.A_DIM, curses.A_BOLD
+        if r is None:
+            lines = [
+                ("Roguelike-Lauf", bold),
+                ("Ein eigener Spielstand, der bei null beginnt; dein normales Spiel bleibt, wie es ist, und läuft offline weiter.", 0),
+                ("Von Zeit zu Zeit liegen 4 Karten offen – mal Boni, mal Mali –, du nimmst eine. Manche sind völlig übertrieben.", 0),
+                ("Jeder genommene Malus bringt Glück: Die nächste Bonus-Hand hat dann eher seltene Karten.", 0),
+                ("Ziel (einstellbar): erste Unendlichkeit, Grenzbruch oder erster Urknall – so schnell wie möglich.", 0),
+                ("", 0),
+                ("[w] oder [Enter]: zum Roguelike-Lauf (ein neuer beginnt, falls es noch keinen gibt)", self.color("ok") | bold),
+            ]
+            for i, (text, attr) in enumerate(lines):
+                self.put(y + i, 2, text, attr)
+            return
+        # Hand
+        if r.hand:
+            if r.hand_art == MALUS:
+                rest = max(0, int(MALUS_FRIST - (g.total_time - r.hand_seit)))
+                kopf = f"Malus-Hand: wähle das kleinste Übel [1-{len(r.hand)}] – sonst zieht der Zufall in {rest:>2} s"
+                if r.zweite_chance:
+                    kopf += f"   [v] verwerfen ({r.zweite_chance}×)"
+                self.put(y, 1, kopf, self.color("red") | bold)
+            else:
+                mehr = "2 Karten" if r.hand_waehlen > 1 else "eine Karte"
+                self.put(y, 1, f"Bonus-Hand: nimm {mehr} [1-{len(r.hand)}]", self.color("ok") | bold)
+            breite = min(29, (self.width() - 2) // len(r.hand))
+            for i, key in enumerate(r.hand):
+                k = KARTE[key]
+                x = 1 + i * breite
+                self.put(y + 1, x, f"[{i + 1}] {k.name}"[: breite - 1], self._karten_farbe(key))
+                stufe = "Pakt" if k.art not in (BONUS, MALUS) else STUFEN[k.art][k.stufe]
+                self.put(y + 2, x, f"    {stufe} · {self._dauer(key)}"[: breite - 1], dim)
+                for j, zeile in enumerate(textwrap.wrap(k.text, breite - 5)[:2]):
+                    self.put(y + 3 + j, x + 4, zeile)
+        else:
+            self.put(y, 1, f"Keine Karten offen – nächste Ziehung {g.rogue_naechste()}", dim)
+        y += 6
+        # Aktive Karten mit Restzeit (feste Spalten)
+        self.put(y, 1, f"Aktiv ({len(r.aktiv)}):", bold)
+        spalte, x0 = 29, 14
+        pro_zeile = max(1, (self.width() - x0) // spalte)
+        for i, a in enumerate(r.aktiv[: pro_zeile * 2]):
+            x = x0 + (i % pro_zeile) * spalte
+            yy = y + i // pro_zeile
+            name = KARTE[a.key].name + (" ×2" if a.stapel > 1 else "")
+            rest = fmt_time(max(0.0, a.bis - g.total_time)) if a.bis is not None else f"{'dauerhaft':>{NUM_WIDTH}}"
+            self.put(yy, x, f"{name[:15]:<15} {rest}", self._karten_farbe(a.key))
+        if len(r.aktiv) > pro_zeile * 2:
+            self.put(y + 2, x0, f"… und {len(r.aktiv) - pro_zeile * 2} weitere", dim)
+        y += 3
+        # Optionen und Stand
+        ziel_name = dict(ZIELE)[r.ziel]
+        optionen = [
+            f"Ziel: {ziel_name}",
+            f"Ziehung alle {r.intervall:>2} Unendlichkeiten (mind. 5 min Abstand)",
+            f"Auto-Wahl für Bonus-Hände: {'AN ' if r.auto_wahl else 'AUS'}",
+        ]
+        for i, text in enumerate(optionen):
+            if y + i >= bottom:
+                break
+            x = self.cursor(y + i, i == self.sel["roguelike"])
+            self.put(y + i, x, f"{text:<58}[+/-]", 0 if i == self.sel["roguelike"] else dim)
+        # Stand und Bestenliste rechts daneben
+        x = 72
+        if r.geschafft is not None:
+            stand = f"Ziel geschafft nach {plain_time(r.geschafft)}"
+        else:
+            stand = f"Lauf seit {plain_time(g.total_time)}"
+        self.put(y, x, stand, self.color("ok") | bold if r.geschafft is not None else 0)
+        self.put(y + 1, x, f"Glück {r.glueck:>2}   Karten genommen {len(r.genommen):>3}", dim)
+        beste = [e for e in r.bestenliste if e["ziel"] == r.ziel][:1]
+        if beste:
+            self.put(y + 2, x, f"Bestzeit: {plain_time(beste[0]['zeit'])} ({beste[0]['karten']} Karten)", dim)
+
     def bar(self, progress: float, speed: float, width: int, ring: int) -> str:
         return balken(progress, speed, width, self.fps, time.monotonic(), ring)
 
 def run(game: Game, save_path: str, fps: float, message: str = "") -> None:
+    apps = []
+
     def _main(stdscr):
-        App(stdscr, game, save_path, fps, message).run()
+        apps.append(App(stdscr, game, save_path, fps, message))
+        apps[0].run()
 
     try:
         curses.wrapper(_main)
     except KeyboardInterrupt:
-        game.save(save_path)
+        if apps:
+            apps[0].save()
+        else:
+            game.save(save_path)
