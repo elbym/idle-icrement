@@ -962,6 +962,20 @@ class UrknallTest(unittest.TestCase):
         self.assertIsNone(g.u_challenge)
         self.assertEqual(g.modifiers().exp_add, D("0.05"))
 
+    def test_u_challenge_spaeter_setzt_den_durchlauf_zurueck(self):
+        g = self.ready()
+        g.urknall()
+        funken, urknalls = g.funken, g.urknalls
+        g.urknall_infs, g.up = 3, D(500)
+        g.upgrades.add("gens")
+        self.assertFalse(g.stars_editable())
+        self.assertTrue(g.start_u_challenge("gegenwind"))
+        self.assertEqual(g.u_challenge, "gegenwind")
+        self.assertEqual((g.funken, g.urknalls, g.urknall_infs), (funken, urknalls, 0))
+        self.assertNotIn("gens", g.upgrades)
+        self.assertLess(g.up, D(500))
+        self.assertFalse(Game().start_u_challenge("gegenwind"))   # erst nach dem ersten Urknall
+
     def test_stillstand_stops_generators(self):
         g = self.ready()
         g.urknall()

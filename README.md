@@ -278,8 +278,9 @@ In den einzelnen Ansichten:
   | Schatz | UP × (1 + log10(1 + Funken insgesamt)) |
 
   **Urknall-Herausforderungen:** ein ganzer Urknall-Durchlauf bis 1e3000 mit Erschwernis.
-  Starten lassen sie sich wie die Konstellationen nur bis zur ersten Unendlichkeit nach
-  einem Urknall; geschafft sind sie mit dem nächsten Urknall.
+  Starten lassen sie sich jederzeit: bis zur ersten Unendlichkeit nach einem Urknall
+  setzt der Start nur Ringe und Prestige zurück, danach den ganzen Urknall-Durchlauf wie
+  ein Urknall, aber ohne Funken. Geschafft sind sie mit dem nächsten Urknall.
 
   | Herausforderung | Erschwernis | Belohnung |
   |---|---|---|

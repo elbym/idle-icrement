@@ -1193,10 +1193,15 @@ class Game:
         self._reset_infinity()
 
     def start_u_challenge(self, key: str) -> bool:
-        if key not in U_CHALLENGE_BY_KEY or self.u_challenge or not self.stars_editable():
+        """Jederzeit nach dem ersten Urknall. Am Anfang des Durchlaufs (vor der ersten Unendlichkeit)
+        setzt sie nur Ringe und Prestige zurück, später den ganzen Urknall-Durchlauf (ohne Funken)."""
+        if key not in U_CHALLENGE_BY_KEY or self.u_challenge or not self.urknalls:
             return False
+        if self.stars_editable():
+            self._reset_infinity()
+        else:
+            self._reset_urknall()
         self.u_challenge = key
-        self._reset_infinity()
         return True
 
     def abort_u_challenge(self) -> bool:

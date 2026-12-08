@@ -130,9 +130,10 @@ def _regeln(g: Game) -> list[Zeile]:
             ("", f"• Ab {plain_simple(URKNALL_MIN)} Punkten nach dem Grenzbruch [k]. Setzt fast alles zurück "
                  "(auch UP, Upgrades, Generatoren, Herausforderungen, Beförderungen) und gibt Funken "
                  "für den Funken-Baum."),
-            ("", "• Konstellationen (Ansicht Sterne) und Urknall-Herausforderungen lassen sich nur bis "
-                 "zur ersten Unendlichkeit nach einem Urknall wählen. Sind Plätze frei, wartet "
-                 "die Auto-Unendlichkeit bis zu 2 Minuten."),
+            ("", "• Konstellationen (Ansicht Sterne) lassen sich nur bis zur ersten Unendlichkeit nach "
+                 "einem Urknall wählen. Sind Plätze frei, wartet die Auto-Unendlichkeit bis zu 2 Minuten."),
+            ("", "• Urknall-Herausforderungen starten jederzeit. Nach der ersten Unendlichkeit setzt der "
+                 "Start den ganzen Urknall-Durchlauf zurück (ohne Funken)."),
         ]
     z += [
         ("h", "Allgemein"),

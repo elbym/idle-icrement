@@ -70,6 +70,10 @@ spürbar schneller und bekommt neue Werkzeuge.
   Unendlichkeit länger als 4 h dauern würde (Faktor − 1 < t / 4 h); die erste dauert ~3 h 10,
   danach viel weniger. Gezählt wird erst ab dem Bild nach dem Erreichen der Grenze, daher
   ändert sich für Auto-Unendlichkeit und den Referenz-Bot nichts. Spielstand Version 12.
+- **Urknall-Herausforderungen jederzeit** (2026-12-08): Bis zur ersten Unendlichkeit nach
+  einem Urknall setzt der Start wie bisher Ringe und Prestige zurück, danach den ganzen
+  Urknall-Durchlauf (`_reset_urknall`, ohne Funken, Urknall-Zähler bleibt). So bleibt es
+  ein ganzer Durchlauf mit Erschwernis. Ist der Urknall schon möglich, warnt die Bestätigung.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

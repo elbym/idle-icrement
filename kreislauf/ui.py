@@ -582,9 +582,9 @@ class App:
         c = U_CHALLENGES[i - len(NODES)]
         if g.u_challenge:
             self.flash("Es läuft schon eine Urknall-Herausforderung – [x] bricht sie ab")
-        elif not g.stars_editable():
-            self.flash("Urknall-Herausforderungen nur bis zur ersten Unendlichkeit nach einem Urknall")
-        elif self._confirmed("u_challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
+        elif self._confirmed("u_challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt "
+                             + ("Ringe und Prestige zurück)" if g.stars_editable() else "den Urknall-Durchlauf zurück, ohne Funken)")
+                             + (" – erst [k]: der Urknall ist schon möglich!" if g.can_urknall() else "")):
             g.start_u_challenge(c.key)
             self.flash(f"„{c.name}“ läuft: Erreiche {plain(URKNALL_MIN)} Punkte und löse den Urknall aus")
 
