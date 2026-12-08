@@ -11,6 +11,7 @@ import curses
 import time
 
 from .chronik import EVENTS, plain_lead, reference
+from . import hilfe
 from .diagramm import balken, interpolate, log_scale, log_series, log_ticks, plot
 from .game import (
     PRESTIGE_MIN,
@@ -105,6 +106,9 @@ class App:
         self.confirm_until = 0.0
         self.pairs: dict[str, int] = {}
         self.window = 0  # Index in WINDOWS
+        self.hilfe: int | None = None  # offene Hilfe-Seite, None = zu
+        self.hilfe_scroll = 0
+        self._hilfe_cache: tuple = ((), [])  # (Schlüssel, Zeilen): nicht jedes Bild neu umbrechen
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -114,6 +118,10 @@ class App:
         except curses.error:
             pass
         self.scr.keypad(True)
+        try:
+            curses.set_escdelay(25)  # Esc sonst erst nach 1 s
+        except (AttributeError, curses.error):
+            pass
         self.scr.timeout(int(1000 / self.fps))
         if curses.has_colors():
             curses.start_color()
@@ -217,6 +225,12 @@ class App:
     # --- Eingabe ----------------------------------------------------------
     def handle(self, key: int) -> bool:
         g = self.game
+        if self.hilfe is not None:
+            self._key_hilfe(key)  # die Hilfe schluckt alle Tasten, nichts erreicht das Spiel
+            return True
+        if key in (ord("?"), ord("h"), ord("H")):
+            self.hilfe, self.hilfe_scroll, self._hilfe_cache = 0, 0, ((), [])
+            return True
         if key in (ord("q"), ord("Q")):
             return False
         if key == ord("\t"):
@@ -246,6 +260,30 @@ class App:
             getattr(self, "_key_" + self.view)(key)
         self.sel[self.view] = max(0, min(self.sel[self.view], self.view_size() - 1))
         return True
+
+    def _key_hilfe(self, key: int) -> None:
+        if key in (27, ord("q"), ord("Q"), ord("?"), ord("h"), ord("H")):
+            self.hilfe = None
+            return
+        page = self.hilfe
+        if key in (ord("\t"), curses.KEY_RIGHT, ord("l")):
+            page = (page + 1) % len(hilfe.SEITEN)
+        elif key in (curses.KEY_BTAB, curses.KEY_LEFT):
+            page = (page - 1) % len(hilfe.SEITEN)
+        elif ord("1") <= key < ord("1") + len(hilfe.SEITEN):
+            page = key - ord("1")
+        elif key in (curses.KEY_UP, ord("k")):
+            self.hilfe_scroll -= 1
+        elif key in (curses.KEY_DOWN, ord("j")):
+            self.hilfe_scroll += 1
+        elif key == curses.KEY_PPAGE:
+            self.hilfe_scroll -= 10
+        elif key in (curses.KEY_NPAGE, ord(" ")):
+            self.hilfe_scroll += 10
+        if page != self.hilfe:
+            self.hilfe, self.hilfe_scroll = page, 0
+        # nach unten begrenzt draw_hilfe, das die Zeilenzahl kennt
+        self.hilfe_scroll = max(0, self.hilfe_scroll)
 
     def _number(self, key: int) -> int | None:
         """Zifferntaste -> Index (1 -> 0, …, 0 -> 9)."""
@@ -611,15 +649,67 @@ class App:
             self.put(3, x + 2, "★ Beförderung" if g.urknall_unlocked() else "★ Beförderung möglich", self.color("ok") | bold)
         self.put(4, 0, "─" * (w - 1), dim)
 
-        getattr(self, "draw_" + self.view)(TOP, h - 4)
+        if self.hilfe is None:
+            getattr(self, "draw_" + self.view)(TOP, h - 4)
 
         # Fußzeile
         self.put(h - 4, 0, "─" * (w - 1), dim)
         if self.message and time.monotonic() < self.message_until:
             self.put(h - 3, 1, self.message, self.color("warn"))
-        self.put(h - 2, 1, VIEW_HELP[self.view], dim)
-        self.put(h - 1, 1, GLOBAL_HELP_K if g.urknall_unlocked() else GLOBAL_HELP, dim)
+        if self.hilfe is not None:
+            self.draw_hilfe(TOP - 1, h - 4)
+            self.put(h - 2, 1, hilfe.DIALOG_TASTEN, dim)
+            self.put(h - 1, 1, "Das Spiel läuft im Hintergrund weiter.", dim)
+        else:
+            x = self.put(h - 2, 1, VIEW_HELP[self.view], dim)
+            if x + 2 <= w - 11:
+                self.put(h - 2, w - 11, "[?] Hilfe", dim)
+            self.put(h - 1, 1, self.global_help(), dim)
         scr.refresh()
+
+    def global_help(self) -> str:
+        return GLOBAL_HELP_K if self.game.urknall_unlocked() else GLOBAL_HELP
+
+    def draw_hilfe(self, top: int, bottom: int) -> None:
+        """Hilfe-Dialog als Rahmen von Zeile top bis bottom über die ganze Breite."""
+        w = self.scr.getmaxyx()[1]
+        bold, dim = curses.A_BOLD, curses.A_DIM
+        inner = w - 5
+        rows = bottom - top - 1
+        if inner < 20 or rows < 1:
+            return
+        key = (self.hilfe, inner)
+        if self._hilfe_cache[0] != key:
+            views = [(VIEW_TITLES[v], VIEW_HELP[v]) for v in self.visible_views()]
+            self._hilfe_cache = (key, hilfe.zeilen(self.hilfe, self.game, inner, self.global_help(), views))
+        lines = self._hilfe_cache[1]
+        self.hilfe_scroll = min(self.hilfe_scroll, max(0, len(lines) - rows))
+        first = self.hilfe_scroll
+
+        # Oberer Rand mit Reitern
+        x = self.put(top, 0, "┌─ ", dim)
+        x = self.put(top, x, "Hilfe", bold)
+        x = self.put(top, x, " ─", dim)
+        for i, name in enumerate(hilfe.SEITEN):
+            attr = bold | curses.A_REVERSE if i == self.hilfe else dim
+            x = self.put(top, x, f" {i + 1} {name} ", attr)
+            x = self.put(top, x, "─", dim)
+        self.put(top, x, "─" * (w - 2 - x) + "┐", dim)
+        # Inhalt
+        styles = {"h": bold | curses.A_UNDERLINE, "ok": self.color("ok"), "dim": dim, "": 0}
+        for r in range(rows):
+            y = top + 1 + r
+            self.put(y, 0, "│", dim)
+            if first + r < len(lines):
+                stil, text = lines[first + r]
+                self.put(y, 2, text, styles[stil])
+            self.put(y, w - 2, "│", dim)
+        # Unterer Rand mit Position
+        info = ""
+        if len(lines) > rows:
+            last = min(len(lines), first + rows)
+            info = f" {'▲' if first else ' '}{'▼' if last < len(lines) else ' '} Zeile {first + 1}–{last} von {len(lines)} "
+        self.put(bottom, 0, "└" + "─" * (w - 3 - len(info) - 2) + info + "──┘", dim)
 
     # --- Verlauf ------------------------------------------------------------
     def shadow_lead(self):

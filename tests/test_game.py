@@ -588,6 +588,51 @@ class BalkenTest(unittest.TestCase):
         self.assertEqual(len(balken(0.0, 1e250, 20, 4, 123.4)), 22)
 
 
+class HilfeTest(unittest.TestCase):
+    def seiten(self, g, width=100):
+        from kreislauf import hilfe
+        out = []
+        for i in range(len(hilfe.SEITEN)):
+            z = hilfe.zeilen(i, g, width, "[Tab] Ansicht  [q] beenden", [("Ringe", "[1-0] Ring kaufen  [m] max")])
+            self.assertTrue(z)
+            self.assertTrue(all(len(t) <= width for _, t in z), [t for _, t in z if len(t) > width])
+            out.append("\n".join(t for _, t in z))
+        return out
+
+    def test_anfang_ohne_spaetere_ebenen(self):
+        text = "\n".join(self.seiten(Game()))
+        for wort in ("Urknall", "Funken", "Grenzbruch", "Beförderung setzt"):
+            self.assertNotIn(wort, text)
+        self.assertIn("[m]", text)
+
+    def test_nach_urknall_bleiben_ebenen_sichtbar(self):
+        from kreislauf import hilfe
+        g = Game()
+        g.urknalls = 1
+        g.upgrades = set()  # vom Urknall zurückgesetzt
+        titel = [t for s, t in hilfe.zeilen(0, g, 100, "", []) if s == "h"]
+        for t in ("Beförderung", "Unendlichkeit", "Grenzbruch", "Urknall"):
+            self.assertIn(t, titel)
+        self.assertTrue(any(t.startswith("• Herausforderungen") for _, t in hilfe.zeilen(0, g, 100, "", [])))
+
+    def test_spaeter_mit_haken(self):
+        g = Game()
+        g.urknalls = 3
+        g.promotions = 1
+        g.upgrades = {"grenzbruch", "challenges"}
+        g.events = {"prestige": 300.0, "urknall": 30000.0}
+        regeln, _, meilen = self.seiten(g, 60)
+        self.assertIn("Urknall", regeln)
+        self.assertIn("1,798e308", regeln)
+        self.assertIn("✓ Grenzbruch", meilen)        # gekauft, auch ohne Eintrag in der Chronik
+        self.assertIn("✓ Erste Beförderung", meilen)
+        self.assertIn("→ Erste Unendlichkeit", meilen)
+        self.assertIn("1,798e308", meilen)
+        self.assertIn("✓ Erstes Prestige", meilen)
+        self.assertIn("✓   3", meilen)
+        self.assertIn("·   5", meilen)
+
+
 class UrknallTest(unittest.TestCase):
     def ready(self, **kw):
         from kreislauf.urknall import URKNALL_MIN

@@ -51,6 +51,7 @@ In allen Ansichten:
 
 | Taste | Aktion |
 |---|---|
+| `?` / `h` | Hilfe: Regeln, Tasten und Meilensteine (blättern mit `Tab`/`←→` und `↑↓`, schließen mit `Esc`, `q`, `?` oder `h`; das Spiel läuft weiter) |
 | `Tab` / `Shift+Tab` | nächste / vorige Ansicht (neue Ansichten erscheinen, sobald sie freigeschaltet sind) |
 | `↑` `↓` | Eintrag wählen |
 | `b` | alles kaufen (immer das günstigste Level zuerst) |

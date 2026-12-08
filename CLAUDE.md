@@ -39,6 +39,7 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/numbers.py` | `Decimal`-Kontext (prec 30, Emax 1e15) und **alle** Zahlenformate |
 | `kreislauf/chronik.py` | Fortschrittswert, Verlauf (`History`), Referenz (`Reference`), Vorsprung zum Schatten |
 | `kreislauf/diagramm.py` | Braille-Liniendiagramm und logarithmische Achse, ohne curses (testbar) |
+| `kreislauf/hilfe.py` | Texte des Hilfe-Dialogs (`?`/`h`), Zahlen aus den Spielkonstanten, spätere Ebenen erst nach Freischaltung |
 | `kreislauf/ui.py` | curses-Oberfläche: Klasse `App`, Ansichten, Tasten |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
 | `tools/referenz.py` | Referenz-Bot: `step()` ist die Strategie, auch für Balance-Simulationen |

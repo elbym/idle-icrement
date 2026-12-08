@@ -108,6 +108,13 @@ def plain(x) -> str:
     return re.sub(r"e\s+", "e", fmt(x).strip())
 
 
+def plain_simple(x) -> str:
+    """Für Fließtext: kleine Zahlen schlicht ('1000', '1,5'), große wie plain() ('1,000e10')."""
+    if x < 1_000_000:  # nicht vorher in float wandeln: 2^1024 passt nicht hinein
+        return f"{float(x):g}".replace(".", ",")
+    return plain(x)
+
+
 def plain_int(n) -> str:
     return re.sub(r"e\s+", "e", fmt_int(n).strip())
 
