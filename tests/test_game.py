@@ -1383,3 +1383,12 @@ class AutoFuellstandTests(unittest.TestCase):
         g.tick(1.0)
         self.assertLess(g.auto_verlauf[-1][1]["prestige"], 1.0)
         self.assertIsNone(g.auto_verlauf[-1][2])
+
+
+class GeneratorKaufTests(unittest.TestCase):
+    def test_kauft_immer_den_guenstigsten(self):
+        g = Game(upgrades={"gens"}, up=D(10_000))
+        n = g.generatoren_kaufen()
+        self.assertGreater(n, 1)
+        self.assertLess(g.up, min(x.cost for x in g.gens))      # nichts mehr bezahlbar
+        self.assertEqual(Game(up=D(10_000)).generatoren_kaufen(), 0)   # ohne Upgrade „gens“ nichts

@@ -88,7 +88,7 @@ deutlich schneller. Die genauen Regeln jeder Ebene stehen unten unter
 | Ringe | `1`–`0` Ring wählen und kaufen · `Enter` kaufen · `m` maximal · `a` Ascension |
 | Beförderung | `1`–`4` Bonus wählen · `Enter` befördern · `b` den schwächsten befördern |
 | Upgrades | `Enter` kaufen · `m` wiederholbares Upgrade maximal kaufen |
-| Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal |
+| Generatoren | `1`–`4` wählen · `Enter` kaufen · `m` maximal · `b` alle (günstigster zuerst) |
 | Herausforderungen | `1`–`4` wählen · `Enter` starten · `x` abbrechen |
 | Automatik | `1`–`8` wählen · `Enter` an/aus (oder kaufen) · `+`/`-` Schwelle ändern |
 | Verlauf | `z` Zeitraum (alles, 4 h, 1 h) |

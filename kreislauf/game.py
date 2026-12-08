@@ -1298,6 +1298,13 @@ class Game:
         g.amount += 1
         return True
 
+    def generatoren_kaufen(self) -> int:
+        """[b] in „Generatoren“ (und der Bot): immer den günstigsten, bis die UP nicht mehr reichen."""
+        n = 0
+        while self.buy_generator(min(self.gens, key=lambda x: x.cost).index):
+            n += 1
+        return n
+
     def start_challenge(self, key: str) -> bool:
         if not self.has("challenges") or key not in CHALLENGE_BY_KEY or self.challenge:
             return False

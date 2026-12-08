@@ -66,8 +66,7 @@ def step(g: Game, t: float, state: dict) -> None:
         while g.buy_rebuy(min(g.rebuy, key=g.rebuy_cost)):
             pass
     if g.has("gens"):
-        while g.buy_generator(min(g.gens, key=lambda x: x.cost).index):
-            pass
+        g.generatoren_kaufen()
     if g.has("challenges") and not g.challenge:
         todo = [c.key for c in CHALLENGES if c.key not in g.challenges_done]
         if todo and g.inf_time < 5:

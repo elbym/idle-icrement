@@ -76,7 +76,7 @@ VIEWS = [
     ("ringe", "Ringe", "[1-0] Ring kaufen  [↑↓] wählen  [Enter] kaufen  [m] max  [a] Ascension"),
     ("befoerderung", "Beförderung", "[1-4]/[↑↓] Bonus wählen  [Enter] befördern (2× drücken)  [b] schwächsten Bonus befördern"),
     ("upgrades", "Upgrades", "[↑↓] wählen  [Enter] kaufen  [m] wiederholbares Upgrade max kaufen  [b] alles kaufen"),
-    ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen"),
+    ("generatoren", "Generatoren", "[1-4]/[↑↓] wählen  [Enter] kaufen  [m] max kaufen  [b] alles kaufen (günstigster zuerst)"),
     ("herausforderungen", "Herausforderungen", "[1-4]/[↑↓] wählen  [Enter] starten (2× drücken)  [x] abbrechen"),
     ("automatik", "Automatik", "[1-8]/[↑↓] wählen  [Enter] an/aus (oder kaufen)  [+]/[-] Einstellung ändern"),
     ("verlauf", "Verlauf", "[z] Zeitraum wechseln (alles, letzte 4 h, letzte Stunde)  [f] Fortschritt / Anteile der Formel"),
@@ -437,6 +437,9 @@ class App:
         if self.view == "upgrades":
             n = g.upgrade_auto()
             self.flash(f"{n} Upgrade(s) gekauft" if n else "Nicht genug UP für ein weiteres Upgrade")
+        elif self.view == "generatoren":
+            n = g.generatoren_kaufen()
+            self.flash(f"{n} Generator(en) gekauft" if n else "Nicht genug UP für einen Generator")
         elif self.view == "schmiede":
             n = g.schmiede_auto(bauen=True)
             self.flash(f"{n}× gebaut oder gekauft" if n else "Nicht genug Funken oder Asche")
