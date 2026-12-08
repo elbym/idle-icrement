@@ -794,6 +794,9 @@ class HilfeTest(unittest.TestCase):
         for t in ("Beförderung", "Unendlichkeit", "Grenzbruch", "Urknall"):
             self.assertIn(t, titel)
         self.assertTrue(any(t.startswith("• Herausforderungen") for _, t in hilfe.zeilen(0, g, 100, "", [])))
+        text = " ".join(t for _, t in hilfe.zeilen(0, g, 100, "", []))
+        self.assertIn("Automatik", titel)
+        self.assertIn("×0,1", text)                     # Rat, wenn Auto-Urknall nie auslöst
 
     def test_spaeter_mit_haken(self):
         g = Game()

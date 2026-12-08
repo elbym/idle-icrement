@@ -16,6 +16,7 @@ from .chronik import EVENTS
 from .diagramm import BLOCK_AB, FRUEH_STUFEN, FUELL_ASC, FUELL_S_ENDE, FUELL_S_START, FUELL_SCHRITT, LAUF_STUFEN
 from .game import (
     ASC_POWER,
+    AUTO_TAKT,
     BASE_CAP,
     CAP_PER_ASC,
     MILESTONE_EVERY,
@@ -145,6 +146,30 @@ def _regeln(g: Game) -> list[Zeile]:
                  "weitere Stufen von Upgrades (beliebig oft, schnell teurer). Beides bleibt für immer."),
             ("", "• Funken-Knoten Blasebalg: Auto-Schmiede. Sie baut erst, wenn alle Funken-Knoten gekauft sind."),
         ]
+    if k["infinity"]:
+        z += [
+            ("h", "Automatik"),
+            ("", f"• Die Automatik entscheidet im Takt von {plain_simple(AUTO_TAKT)} s Spielzeit, unabhängig von "
+                 "der Bildrate. Reihenfolge: Urknall, Schmiede, Upgrades, Unendlichkeit, Beförderung, Prestige, "
+                 "Ascension, Kauf. Was zurücksetzt, beendet die Runde: Von Urknall, Unendlichkeit, Beförderung "
+                 "und Prestige zündet höchstens eine pro Sekunde, und zwar die erste in dieser Reihenfolge."),
+            ("", "• Mit [+]/[-] stellst du ein, wann Prestige, Beförderung, Unendlichkeit (nach dem Grenzbruch) "
+                 "und Urknall auslösen. Je höher, desto später – und desto seltener setzen sie die anderen zurück."),
+            ("", "• Diagramm „Wer zündet zuerst?“ unter der Liste (bei genug Fensterhöhe): wie nah jede an ihrer "
+                 "Schwelle ist, 100 % = löst aus; P/B/∞/U markieren, wo eine gezündet hat. Bricht eine Kurve "
+                 "immer bei P oder B ein, kommt sie nie bis 100 %: Prestige bzw. Beförderung setzen die Punkte "
+                 "vorher zurück. Gemessen wird nur, solange die Ansicht offen ist."),
+        ]
+        if k["urknall"]:
+            z += [
+                ("", "• Auto-Urknall vergleicht mit dem Gewinn des letzten Urknalls (×1 = mindestens gleich viele "
+                     "Funken). Die Funken richten sich nach dem aktuellen Punktestand, nicht nach dem Rekord: "
+                     "Jedes Prestige und jede Beförderung lässt sie wieder fallen."),
+                ("", "• Löst Auto-Urknall nie aus, war der letzte Urknall zu groß (z. B. nach langer Zeit oder mit "
+                     "anderen Einstellungen). Dann einmal auf ×0,1 (oder ×0,01) senken: Der nächste Urknall wird "
+                     "die neue Messlatte, danach wieder ×1. Die Zeile unter Auto-Urknall zeigt „jetzt“ und "
+                     "„nötig“. Auto-Prestige höher stellen hilft auch: Die Punkte steigen länger."),
+            ]
     z += [
         ("h", "Allgemein"),
         ("", "• Aktionen, die zurücksetzen, brauchen Bestätigung: Taste zweimal drücken."),
