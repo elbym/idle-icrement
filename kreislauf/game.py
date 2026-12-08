@@ -64,7 +64,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 6
+SAVE_VERSION = 7
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses)
 RING_DEFS = [
@@ -117,6 +117,14 @@ MAX_SPEED = 1e250  # Schutz vor Überlauf der Gleitkommazahl für Runden/s
 
 OFFLINE_MAX_SECONDS = 24 * 3600
 OFFLINE_MAX_STEPS = 2000
+
+# Verbund (mehrere Rechner teilen ihren Fortschritt, siehe pool.py)
+VB_PARTNER = 0.75    # Runden/s × (1 + 0,75 · aktive Partner)
+VB_MAX_N = 4         # höchstens so viele Partner zählen
+# Sog: Anteil s = min(Rückstand zum besten Partner, VB_SOG_MAX) / VB_SOG_MAX
+VB_SOG_MAX = 400.0   # Rückstand in Fortschrittspunkten, ab dem der Sog voll wirkt
+VB_SOG_DIGITS = 1.0  # Mult-Zuwachs × 10^(VB_SOG_DIGITS · s)
+VB_SOG_UP = 2.0      # UP × (1 + VB_SOG_UP · s)
 
 
 def milestones_for(bought: int) -> int:
@@ -342,9 +350,17 @@ class Game:
     events: dict[str, float] = field(default_factory=dict)   # erstes Auftreten (Spielzeit)
     history: History = field(default_factory=History)
     last_saved: float = field(default_factory=time.time)
+    # Verbund
+    pool_id: str = ""              # Kennung dieses Rechners im Pool ("" = nie benutzt)
+    pool_name: str = ""
+    partners: list[dict] = field(default_factory=list)   # letzter Schnappschuss der aktiven Partner
+    vb_speed: float = field(default=1.0, repr=False, compare=False)   # abgeleitet, nicht gespeichert
+    vb_gain: D = field(default=ONE, repr=False, compare=False)
+    vb_up: D = field(default=ONE, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         self.apply_rules()
+        self.update_verbund()
 
     # --- Regeln aus Herausforderungen ---------------------------------------
     def apply_rules(self) -> None:
@@ -421,7 +437,7 @@ class Game:
             speed *= 3
         if self.star("laeufer"):
             speed *= 1 + self.urknalls
-        speed = min(MAX_SPEED, speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000))
+        speed = min(MAX_SPEED, speed * 1.5 ** min(self.rebuy["tempo_plus"], 1000) * self.vb_speed)
         asc_power = eff["aufstieg"] + (2.0 if self.has("asc_plus") else 0.0)
         exp_add = ZERO
         if self.has("exp1"):
@@ -440,6 +456,7 @@ class Game:
             gain *= (1 + self.funken_total) ** D("0.5")
         if self.has("urfeuer"):
             gain *= 1 + self.funken_total
+        gain *= self.vb_gain
         p_mult = ONE
         if self.has("prestige_time"):
             p_mult = D(repr((1 + self.run_time / 60) ** 0.5))
@@ -451,6 +468,33 @@ class Game:
             exp_add=exp_add,
             p_mult=p_mult,
         )
+
+    # --- Verbund ------------------------------------------------------------
+    def set_partners(self, partners: list[dict]) -> None:
+        """Schnappschuss der aktiven Partner übernehmen (aus pool.py, über die Oberfläche)."""
+        self.partners = [
+            {"id": str(p["id"]), "name": str(p.get("name", "")), "fortschritt": float(p["fortschritt"]),
+             "urknalls": int(p.get("urknalls", 0)), "zeit": float(p.get("zeit", 0.0))}
+            for p in partners
+        ]
+        self.update_verbund()
+
+    def verbund_lag(self) -> float:
+        """Rückstand zum besten Partner in Fortschrittspunkten (0, wenn man vorn liegt)."""
+        if not self.partners:
+            return 0.0
+        best = max(p["fortschritt"] for p in self.partners)
+        return max(0.0, best - self.progress())
+
+    def update_verbund(self) -> None:
+        """Partner-Bonus und Sog neu berechnen (einmal pro Tick, nicht pro Ring)."""
+        if not self.partners:
+            self.vb_speed, self.vb_gain, self.vb_up = 1.0, ONE, ONE
+            return
+        self.vb_speed = 1.0 + VB_PARTNER * min(len(self.partners), VB_MAX_N)
+        s = round(min(self.verbund_lag(), VB_SOG_MAX) / VB_SOG_MAX, 6)
+        self.vb_gain = D(10) ** D(repr(VB_SOG_DIGITS * s)) if s > 0 else ONE
+        self.vb_up = D(repr(1 + VB_SOG_UP * s)) if s > 0 else ONE
 
     def ring_speed(self, r: Ring, mods: Modifiers | None = None) -> float:
         mods = mods or self.modifiers()
@@ -514,6 +558,8 @@ class Game:
         if dt <= 0:
             return
         self._tick_generators(dt)
+        if self.partners:
+            self.update_verbund()
         mods = self.modifiers()
         income = self.income_per_lap(mods)
         laps = 0
@@ -814,6 +860,7 @@ class Game:
         if self.star("schatz"):
             gain *= 1 + log10(1 + self.funken_total)
         gain *= D(2) ** self.rebuy["up_plus"]
+        gain *= self.vb_up
         return floor(gain * self.break_bonus())
 
     def break_bonus(self) -> D:
@@ -1043,6 +1090,9 @@ class Game:
             "events": self.events,
             "history": self.history.to_dict(),
             "last_saved": self.last_saved,
+            "pool_id": self.pool_id,
+            "pool_name": self.pool_name,
+            "partners": self.partners,
         }
 
     @classmethod
@@ -1104,6 +1154,9 @@ class Game:
             events={k: float(v) for k, v in d.get("events", {}).items()},
             history=History.from_dict(d.get("history"), total_time),
             last_saved=float(d["last_saved"]),
+            pool_id=str(d.get("pool_id", "")),
+            pool_name=str(d.get("pool_name", "")),
+            partners=_load_partners(d.get("partners", [])),
         )
 
     def save(self, path: str) -> None:
@@ -1118,6 +1171,18 @@ class Game:
     def load(cls, path: str) -> "Game":
         with open(path, encoding="utf-8") as f:
             return cls.from_dict(json.load(f))
+
+
+def _load_partners(data) -> list[dict]:
+    """Gespeicherte Partner; kaputte Einträge werden übergangen."""
+    out = []
+    for p in data if isinstance(data, list) else []:
+        try:
+            out.append({"id": str(p["id"]), "name": str(p.get("name", "")), "fortschritt": float(p["fortschritt"]),
+                        "urknalls": int(p.get("urknalls", 0)), "zeit": float(p.get("zeit", 0.0))})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
 
 
 def default_save_path() -> str:

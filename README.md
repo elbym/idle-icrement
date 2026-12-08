@@ -24,6 +24,8 @@ Optionen:
 | `--save PFAD` | Ort des Spielstands (Standard `~/.local/share/kreislauf-idle/save.json`) |
 | `--status` | Offline-Fortschritt verrechnen, Stand ausgeben, ohne Oberfläche beenden |
 | `--reset` | Spielstand löschen und neu beginnen |
+| `--pool ORDNER` | Verbund: Klon des gemeinsamen Git-Repositorys (siehe unten) |
+| `--name NAME` | Verbund: Anzeigename dieses Rechners (wird gespeichert) |
 
 ## Zahlendarstellung
 
@@ -221,6 +223,51 @@ In den einzelnen Ansichten:
 - **Offline-Fortschritt:** Beim Start wird die Zeit seit dem letzten Speichern
   nachgerechnet, höchstens 24 Stunden.
 
+## Verbund: mehrere Rechner
+
+Mehrere Rechner können ihren Fortschritt über ein gemeinsames Git-Repository
+teilen. Jeder spielt sein eigenes Spiel; wer Partner hat, bekommt Boni. Die
+Rechner verbinden sich nicht direkt, das Repository ist der einzige Treffpunkt.
+
+**Einrichten** (einmal):
+
+1. Ein leeres, privates Repository anlegen (z. B. auf GitHub).
+2. Auf jedem Rechner klonen und dafür sorgen, dass `git push` ohne Rückfrage
+   klappt (SSH-Schlüssel ohne Passphrase-Abfrage oder gespeicherter Token):
+   ```bash
+   git clone git@github.com:NAME/kreislauf-pool.git ~/kreislauf-pool
+   ```
+3. Spielen mit:
+   ```bash
+   python3 -m kreislauf --pool ~/kreislauf-pool --name Laptop
+   ```
+
+Das Spiel speichert keine Zugangsdaten und fragt nie nach einem Passwort. Es
+ruft nur `git` in diesem Ordner auf: alle 5 Minuten (und beim Beenden)
+`pull`, eigene Datei `pool/<Kennung>.json` schreiben, `commit`, `push`. Jeder
+Rechner schreibt nur seine eigene Datei, daher gibt es keine Konflikte. Fehlt
+das Netz, rechnet das Spiel mit dem letzten bekannten Stand weiter; die
+Ansicht **Verbund** zeigt Partner, Boni, den letzten Abgleich und Fehler
+(`[a]` gleicht sofort ab). Ohne `--pool` gibt es keine Verbund-Boni.
+
+**Boni.** Ein Partner ist *aktiv*, wenn sein Eintrag höchstens 24 Stunden alt
+ist. Verglichen wird der Fortschrittswert der Chronik (siehe Verlauf).
+
+| Bonus | Wirkung |
+|---|---|
+| Partner-Bonus | Runden/s × (1 + 0,75 · aktive Partner), höchstens 4 Partner (×4) |
+| Sog | s = min(Rückstand zum besten Partner, 400) / 400; Mult-Zuwachs × 10^s, UP × (1 + 2·s) |
+
+Der Sog hilft nur dem, der hinten liegt, und verschwindet, sobald er
+aufgeholt hat. Er kann sich deshalb nicht gegenseitig aufschaukeln. In der
+Simulation (Referenz-Strategie) erreicht ein Neuling, dessen Partner schon
+einen Urknall hinter sich hat, die erste Unendlichkeit nach etwa 50 Minuten
+(allein 3 h 10) und den ersten Urknall nach etwa 3 h 40 (allein 8 h 30).
+Zwei gleichzeitig startende Rechner sind je etwa 20 % schneller.
+
+Offline gilt der zuletzt bekannte Stand der Partner. Der Schatten in der
+Chronik spielt weiter allein; ist der Verbund aktiv, steht „⚭ Verbund“ daneben.
+
 ## Ausbaustufen
 
 1. ✅ Ringe, Ascension, Prestige
@@ -230,6 +277,7 @@ In den einzelnen Ansichten:
    - 4a ✅ Grenzbruch: Punkte über 1.79e308, wiederholbare Upgrades
    - Chronik und Schatten ✅
    - 4b ✅ Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen
+5. ✅ Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository
 
 Der Plan und die Entscheidungen dazu stehen in [docs/plan.md](docs/plan.md).
 

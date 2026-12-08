@@ -10,7 +10,7 @@ Stand der Stufen:
 | 4a | Grenzbruch: Punkte über 1,8e308, wiederholbare Upgrades | ✅ |
 | – | Chronik und Schatten: eigener Verlauf als Kurve, Vergleich mit einer Referenz-Strategie | ✅ |
 | 4b | Urknall: Funken, Meilensteine, Funken-Baum, Konstellationen, Urknall-Herausforderungen | ✅ |
-| V | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | geplant |
+| V | Verbund: mehrere Rechner teilen ihren Fortschritt über ein Git-Repository | ✅ |
 
 Die Inhalte selbst (alle Werte, Knoten, Konstellationen) stehen in der README und
 in `kreislauf/urknall.py`. Hier steht, warum es so gebaut ist.
@@ -58,6 +58,9 @@ Konstellationen in fester Reihenfolge (Lehrer, Läufer, Sammler, Schatz, …).
 Urknall-Herausforderungen versucht er nicht.
 
 ## Stufe V: Verbund – Plan
+
+> **Umgesetzt.** Was nach der Simulation anders ist als unten geplant, steht
+> im Abschnitt „Stufe V: Ergebnis“ weiter unten.
 
 Mehrere Rechner spielen jeweils ihr eigenes Spiel, melden ihren Fortschritt
 aber in ein gemeinsames Git-Repository. Wer Partner hat, bekommt Boni. Die
@@ -229,6 +232,67 @@ Zielwerte (Vorschlag, vor dem Bau abzustimmen):
 - **Gemeinsame Herausforderungen** (z. B. „alle Partner schaffen Einsamkeit“)
   als spätere Erweiterung.
 
+## Stufe V: Ergebnis
+
+### Abweichungen vom Plan (nach Simulation)
+
+- **Sog als Anteil statt pro Punkt.** s = min(Rückstand, 400) / 400.
+  Mult-Zuwachs × 10^s (höchstens ×10 statt ×10^20) und **zusätzlich
+  UP × (1 + 2·s)**. Nach dem Grenzbruch springt der Fortschrittswert auf über
+  3000, ein Neuling liegt also fast die ganze Zeit mehr als 400 zurück, und der
+  Sog wirkt voll. Ein Sog nur auf den Ertrag brachte die erste Unendlichkeit
+  schnell, den Urknall aber kaum: Der Engpass ist die Zeit zwischen erster
+  Unendlichkeit und Grenzbruch (1000 UP bei etwa 10 UP je Unendlichkeit).
+  Deshalb wirkt der Sog auch auf die UP.
+- **Partner-Bonus 0,75 statt 0,5.** Mehr Tempo bringt spät im Spiel wenig;
+  selbst ×3 mit zwei Partnern bleibt bei −21 %. Die geplanten −25 % für zwei
+  Partner sind erst mit vier Partnern erreicht (−24 %).
+- **Überholen.** Ein Neuling kann den Partner knapp überholen (Fortschritt
+  kommt in Sprüngen, z. B. beim Urknall). Danach zieht der Sog den anderen
+  nach. Die beiden wechseln sich an der Spitze ab, ohne sich aufzuschaukeln.
+- Die Simulation ist viel schneller als in CLAUDE.md geschätzt: 9 h Spielzeit
+  in etwa 30 s, 48 h mit zwei gekoppelten Bots in knapp 8 min.
+
+### Simulation (Referenz-Strategie, Partner alle 300 s abgeglichen)
+
+Neuling, Partner folgt der Referenzkurve um eine feste Zeit voraus
+(Sog-Stellen / UP-Faktor):
+
+| Sog | Partner voraus | erste Unendlichkeit | Grenzbruch | erster Urknall |
+|---|---|---|---|---|
+| ohne Verbund | – | 3 h 10 | 6 h 32 | 8 h 28 |
+| ×10 nur Ertrag | 9 h | 0 h 51 | 3 h 48 | 5 h 30 |
+| ×100 nur Ertrag | 9 h | 0 h 27 | 3 h 09 | 5 h 08 |
+| ×10⁴ nur Ertrag | 9 h | 0 h 16 | 2 h 53 | 4 h 29 |
+| **×10, UP ×3** | 9 h | **0 h 51** | **1 h 59** | **3 h 42** |
+| ×10, UP ×6 | 9 h | 0 h 51 | 1 h 26 | 3 h 17 |
+| ×10, UP ×11 | 9 h | 0 h 51 | 1 h 10 | 3 h 00 |
+| **×10, UP ×3** | 3 h | 1 h 11 | 3 h 52 | 5 h 23 |
+
+Gleichzeitiger Start, alle gleichauf (nur Partner-Bonus), erster Urknall:
+
+| Bonus je Partner | 1 Partner | 2 Partner | 4 Partner |
+|---|---|---|---|
+| 0,5 | – | 7 h 08 (−16 %) | – |
+| **0,75** | 6 h 56 (−18 %) | 6 h 47 (−20 %) | 6 h 28 (−24 %) |
+| 1,0 | – | 6 h 41 (−21 %) | – |
+
+Dauerlauf 48 h, zwei echte Bots, der zweite startet 3 h später:
+
+| Spielzeit | allein | Rechner A | Rechner B (ab 3 h) |
+|---|---|---|---|
+| 9 h | 3564 (1 Urknall) | 3543 (1) | 3604 (1) |
+| 24 h | 5087 (4) | 5142 (4) | 5176 (4) |
+| 48 h | 5210 (4) | 5294 (4) | 5467 (5) |
+
+Kein Wert wächst ohne Grenze. Rechner A erreicht den ersten Urknall nach
+7 h 49 (allein 8 h 28), Rechner B nach 5 h 30 eigener Spielzeit.
+
+CPU mit `--pool`: 0,6 % (ohne 0,45 %; gemessen, während nebenher Simulationen
+liefen). Der Abgleich läuft nur alle 5 Minuten.
+
+Die Referenzkurve bleibt unverändert: Sie beschreibt das Spiel ohne Verbund.
+
 ## Offene Ideen
 
 - Urknall-Herausforderungen per Simulation prüfen (vor allem „Einsamkeit“).
@@ -236,5 +300,7 @@ Zielwerte (Vorschlag, vor dem Bau abzustimmen):
   flach, weil Rekord und Funken erst am Ende wachsen. Eine Idee: Fortschritt des
   laufenden Durchlaufs (Stellen im Durchlauf / 3000) als Bruchteil eines
   Funkens mitzählen.
-- Eine fünfte Stufe, falls gewünscht; die Reiter-Leiste hat Kurznamen und
-  verträgt noch ein bis zwei Ansichten.
+- Eine fünfte Ebene, falls gewünscht; die Reiter-Leiste hat Kurznamen und
+  verträgt noch eine Ansicht (Verbund belegt jetzt einen Platz).
+- Verbund: Meilensteine nach der Summe aller Urknalls im Pool, gemeinsame
+  Herausforderungen.
