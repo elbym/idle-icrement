@@ -155,6 +155,10 @@ CPU messen: dasselbe Pseudo-Terminal, nach dem Start 20 s laufen lassen und
 Breite: Alles muss in **120 Spalten** passen. Die Reiter-Leiste wechselt auf
 Kurznamen (`VIEW_SHORT`), wenn sie nicht passt; Fußzeile und Kopfzeile 3 sind
 schon fast voll.
+Ab `MAIN_W + 1 + SIDE_MIN` (161) Spalten zeichnet `draw()` die Ansicht nur bis
+Spalte 120 (`self.clip`, Ansichten fragen die Breite über `self.width()` ab) und
+rechts daneben das Fortschritts-Diagramm (`draw_seitendiagramm`). Das Diagramm
+wird höchstens alle 5 s Spielzeit neu geplottet (`_diagramm_cache`).
 
 ## Neue Inhalte einbauen (Checkliste)
 

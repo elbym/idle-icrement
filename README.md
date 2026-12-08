@@ -159,6 +159,8 @@ In den einzelnen Ansichten:
   mit Marken für erstes Prestige (P), erste Beförderung (B), erste Unendlichkeit (∞),
   alle Herausforderungen (H), Grenzbruch (G) und ersten Urknall (U). Aufgezeichnet wird von Anfang an,
   auch vor dem Kauf.
+  Ist das Terminal mindestens 161 Spalten breit, steht das Diagramm in allen anderen
+  Ansichten zusätzlich rechts daneben, dort immer für die letzte Stunde.
 
   Der **Fortschritt** ist ein einziger Wert, der nur steigt:
   `Stellen des Punkte-Rekords + 50 × Stellen der verdienten UP + 500 × Stellen der verdienten Funken`.

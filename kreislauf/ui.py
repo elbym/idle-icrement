@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import curses
 import time
+from itertools import groupby
 
 from .chronik import EVENTS, plain_lead, reference
 from . import hilfe
@@ -29,6 +30,8 @@ from .numbers import NUM_WIDTH, ONE, ZERO, D, fmt, fmt_exp, fmt_int, fmt_time, l
 AUTOSAVE_SECONDS = 30
 CONFIRM_SECONDS = 3
 TOP = 5  # erste Zeile des Inhaltsbereichs
+MAIN_W = 120  # Breite der Ansichten; was rechts übrig ist, bekommt das Diagramm
+SIDE_MIN = 40  # so breit muss das Diagramm rechts mindestens werden
 
 # Farbe -> (256-Farben-Code, Ersatz bei 8 Farben)
 COLORS = {
@@ -72,6 +75,7 @@ INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
 
 # Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
 WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
+SIDE_WINDOW = 2  # Diagramm rechts neben den Ansichten: letzte Stunde
 EVENT_MARK = {"prestige": "P", "promotion": "B", "infinity": "∞", "challenges": "H", "grenzbruch": "G", "urknall": "U"}
 
 # key, Name, zugehöriges Upgrade
@@ -103,6 +107,8 @@ class App:
         self.hilfe: int | None = None  # offene Hilfe-Seite, None = zu
         self.hilfe_scroll = 0
         self._hilfe_cache: tuple = ((), [])  # (Schlüssel, Zeilen): nicht jedes Bild neu umbrechen
+        self.clip = 0  # rechter Rand der Ansicht, 0 = Fensterbreite
+        self._diagramm_cache: tuple = ((), [])  # (Schlüssel, Zeichenbefehle): nicht jedes Bild neu plotten
         self._init_curses()
 
     # --- Setup ------------------------------------------------------------
@@ -602,6 +608,7 @@ class App:
     def put(self, y: int, x: int, text: str, attr: int = 0) -> int:
         """Schreibt abgeschnitten; gibt die neue x-Position zurück."""
         h, w = self.scr.getmaxyx()
+        w = self.width()
         if y >= h or x >= w - 1 or y < 0:
             return x
         text = text[: w - 1 - x]
@@ -610,6 +617,11 @@ class App:
         except curses.error:
             pass
         return x + len(text)
+
+    def width(self) -> int:
+        """Nutzbare Breite: das Fenster oder, mit Diagramm rechts, nur der Ansichtsbereich."""
+        w = self.scr.getmaxyx()[1]
+        return min(w, self.clip) if self.clip else w
 
     def draw(self) -> None:
         g = self.game
@@ -681,7 +693,14 @@ class App:
         self.put(4, 0, "─" * (w - 1), dim)
 
         if self.hilfe is None:
+            side = self.view != "verlauf" and g.has("chronik") and w >= MAIN_W + 1 + SIDE_MIN
+            self.clip = MAIN_W if side else 0
             getattr(self, "draw_" + self.view)(TOP, h - 5)
+            self.clip = 0
+            if side:
+                for y in range(TOP, h - 5):
+                    self.put(y, MAIN_W - 1, "│", dim)
+                self.draw_seitendiagramm(MAIN_W + 1, w - MAIN_W - 2, h - 5)
             self.draw_abzeichen(h - 5)
 
         # Fußzeile
@@ -775,21 +794,62 @@ class App:
             self.window = (self.window + 1) % len(WINDOWS)
             self.flash(f"Zeitraum: {WINDOWS[self.window][0]}")
 
+    def _ref(self):
+        """Referenz für den Schatten oder None."""
+        if not self.game.has("schatten"):
+            return None
+        try:
+            return reference()
+        except (OSError, ValueError, KeyError):
+            return None
+
     def draw_verlauf(self, y: int, bottom: int) -> None:
+        w = self.width()
+        dim = curses.A_DIM
+        ref = self._ref()
+        # Legende
+        x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
+        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {WINDOWS[self.window][0]}", dim)
+        x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
+        if ref:
+            self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
+        # Rechte Spalte mit Wendepunkten, wenn Platz ist
+        side = 46 if ref and w >= 110 else 0
+        width = w - side - 3
+        self.draw_diagramm(y + 3, 0, width, bottom, self.window)
+        if side:
+            self.draw_turning_points(y + 3, width + 3, ref)
+
+    def draw_seitendiagramm(self, x: int, width: int, bottom: int) -> None:
+        """Kompaktes Diagramm rechts neben den anderen Ansichten."""
+        x2 = self.put(TOP, x, "Fortschritt", curses.A_BOLD)
+        x2 = self.put(TOP, x2 + 2, "⣿ du", self.color("ok") | curses.A_BOLD)
+        if self._ref():
+            x2 = self.put(TOP, x2 + 2, "⣿ Schatten", curses.A_DIM)
+        self.put(TOP, x2 + 2, f"({WINDOWS[SIDE_WINDOW][0]})", curses.A_DIM)
+        self.draw_diagramm(TOP + 2, x, width, bottom, SIDE_WINDOW)
+
+    def draw_diagramm(self, top: int, x: int, width: int, bottom: int, window: int) -> None:
+        """Fortschritt mit Achsen und Ereignis-Marken ab Spalte x, width breit, bis vor Zeile bottom."""
         g = self.game
-        w = self.scr.getmaxyx()[1]
+        # ponytail: höchstens alle 5 s Spielzeit neu rechnen; eine Spalte ist ohnehin Minuten breit
+        key = (top, x, width, bottom, window, g.has("schatten"), int(g.total_time // 5), len(g.events))
+        if self._diagramm_cache[0] != key:
+            self._diagramm_cache = (key, self._diagramm_ops(top, x, width, bottom, window))
+        for args in self._diagramm_cache[1]:
+            self.put(*args)
+
+    def _diagramm_ops(self, top: int, x: int, width: int, bottom: int, window: int) -> list[tuple]:
+        """Zeichenbefehle (y, x, Text, Attribut) für draw_diagramm."""
+        g = self.game
+        ops = []
         dim = curses.A_DIM
         now = g.total_time
         mine_pts = g.history.points() + [(now, g.progress())]
-        ref = None
-        if g.has("schatten"):
-            try:
-                ref = reference()
-            except (OSError, ValueError, KeyError):
-                ref = None
+        ref = self._ref()
 
         # Zeitraum: bei "alles" etwas Platz rechts, damit der Schatten vorausläuft
-        name, span = WINDOWS[self.window]
+        span = WINDOWS[window][1]
         if span:
             t0, t1 = max(0.0, now - span), max(now, span)
         else:
@@ -808,41 +868,34 @@ class App:
         l1 = log_scale(v1) + 0.03 * (log_scale(v1) - l0) + 1e-9
         series = [log_series(f) for f in series]
 
-        # Legende
-        x = self.put(y, 1, "Fortschritt", curses.A_BOLD)
-        x = self.put(y, x, f" = Stellen des Rekords + 50 × Stellen der verdienten UP   (logarithmisch)   Zeitraum: {name}", dim)
-        x = self.put(y + 1, 1, "⣿ du", self.color("ok") | curses.A_BOLD)
-        if ref:
-            self.put(y + 1, x + 3, "⣿ Schatten (Referenz-Strategie)", dim)
-
-        # Rechte Spalte mit Wendepunkten, wenn Platz ist
-        side = 46 if ref and w >= 110 else 0
-        left = 9
-        cw = max(10, w - left - side - 3)
-        top = y + 3
+        left = x + 9
+        cw = max(10, width - 9)
         ch = max(3, bottom - top - 3)
         rows = plot(series, cw, ch, t0, t1, l0, l1)
         mine_idx = len(series) - 1
+        mine_attr = self.color("ok") | curses.A_BOLD
         for r, row in enumerate(rows):
-            for c, (char, owner) in enumerate(row):
+            c = 0
+            for owner, run in groupby(row, key=lambda cell: cell[1]):
+                text = "".join(char for char, _ in run)
                 if owner >= 0:
-                    attr = self.color("ok") | curses.A_BOLD if owner == mine_idx else dim
-                    self.put(top + r, left + c, char, attr)
+                    ops.append((top + r, left + c, text, mine_attr if owner == mine_idx else dim))
+                c += len(text)
         # Achsen
         used = set()
         for val in log_ticks(v0, v1):
             r = round((1 - (log_scale(val) - l0) / (l1 - l0)) * (ch - 1))
             if 0 <= r < ch and not used & {r - 1, r, r + 1}:  # Beschriftungen nicht aneinanderkleben
                 used.add(r)
-                self.put(top + r, 0, f"{val:>7.0f} ┤", dim)
+                ops.append((top + r, x, f"{val:>7.0f} ┤", dim))
         if not used & {0, 1}:  # oberen Rand mit dem Höchstwert beschriften
-            self.put(top, 0, f"{v1:>7.0f} ┤", dim)
-        self.put(top + ch, left - 1, "└" + "─" * cw, dim)
+            ops.append((top, x, f"{v1:>7.0f} ┤", dim))
+        ops.append((top + ch, left - 1, "└" + "─" * cw, dim))
         for frac, align in ((0.0, "<"), (0.5, "^"), (1.0, ">")):
             label = self._clock(t0 + (t1 - t0) * frac)
             pos = left + int((cw - 1) * frac)
             pos = {"<": pos, "^": pos - len(label) // 2, ">": pos - len(label) + 1}[align]
-            self.put(top + ch + 1, pos, label, dim)
+            ops.append((top + ch + 1, pos, label, dim))
         # Ereignis-Marken unter der Achse: deine kräftig, die des Schattens blass
         marks = [(g.events, curses.A_BOLD | self.color("ok"))]
         if ref:
@@ -851,10 +904,8 @@ class App:
             for key, t in events.items():
                 if t0 <= t <= t1 and key in EVENT_MARK:
                     pos = left + int((cw - 1) * (t - t0) / (t1 - t0))
-                    self.put(top + ch + 2, pos, EVENT_MARK[key], attr)
-
-        if side:
-            self.draw_turning_points(top, left + cw + 3, ref)
+                    ops.append((top + ch + 2, pos, EVENT_MARK[key], attr))
+        return ops
 
     def draw_turning_points(self, y: int, x: int, ref) -> None:
         g = self.game
@@ -892,7 +943,7 @@ class App:
 
     def draw_ringe(self, y: int, bottom: int) -> None:
         g = self.game
-        w = self.scr.getmaxyx()[1]
+        w = self.width()
         dim = curses.A_DIM
         mods = g.modifiers()
         bar_w = max(6, min(20, w - 101))
