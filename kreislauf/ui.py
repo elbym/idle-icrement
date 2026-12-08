@@ -605,7 +605,11 @@ class App:
             return
         st = STARS[self.sel["sterne"]]
         if not g.stars_editable():
-            self.flash("Konstellationen sind bis zum nächsten Urknall festgelegt")
+            if g.toggle_star_next(st.key):
+                gemerkt = st.key in g.stars_next
+                self.flash(f"{st.name} {'vorgemerkt' if gemerkt else 'nicht mehr vorgemerkt'} für den nächsten Durchlauf")
+            else:
+                self.flash(f"Alle {g.slots_naechste()} Plätze der nächsten Runde vorgemerkt – erst eine abwählen")
         elif st.key not in g.stars and len(g.stars) >= g.slots():
             self.flash(f"Alle {g.slots()} Plätze belegt – erst eine andere Konstellation abwählen")
         else:
@@ -1393,12 +1397,20 @@ class App:
     def draw_sterne(self, y: int, bottom: int) -> None:
         g = self.game
         bold, dim = curses.A_BOLD, curses.A_DIM
+        jetzt, naechste = self.color("warn") | bold, self.color("ok") | bold
         self.put(y, 1, f"Plätze: {len(g.stars)}/{g.slots()}", bold)
+        plan = None
         if g.stars_editable():
             self.put(y, 16, "änderbar bis zur ersten Unendlichkeit nach dem Urknall", self.color("ok"))
         else:
-            self.put(y, 16, "festgelegt bis zum nächsten Urknall", dim)
-        y += 2
+            plan = g.stars if g.stars_next is None else g.stars_next
+            x = self.put(y, 16, "festgelegt bis zum nächsten Urknall · [Enter] merkt für die nächste Runde vor ", dim)
+            self.put(y, x, f"({len(plan)}/{g.slots_naechste()})", naechste)
+            x = self.put(y + 1, 16, "[✦]", jetzt)
+            x = self.put(y + 1, x + 1, "gilt jetzt", dim)
+            x = self.put(y + 1, x + 3, "→✦", naechste)
+            self.put(y + 1, x + 1, "gilt ab der nächsten Runde" + ("" if g.stars_next is not None else " (wie jetzt)"), dim)
+        y += 3 if plan is not None else 2
         for i, st in enumerate(STARS):
             if y >= bottom:
                 break
@@ -1406,7 +1418,9 @@ class App:
             x = self.cursor(y, sel)
             on = st.key in g.stars
             x = self.put(y, x, f"{i + 1} ", bold if sel else 0)
-            x = self.put(y, x, "[✦]" if on else "[ ]", self.color("warn") | bold if on else dim)
+            x = self.put(y, x, "[✦]" if on else "[ ]", jetzt if on else dim)
+            if plan is not None:
+                x = self.put(y, x + 1, "→✦" if st.key in plan else "→ ·", naechste if st.key in plan else dim)
             self.put(y, x + 1, f"{st.name:<10} {st.desc}", bold if sel or on else 0)
             y += 1
 

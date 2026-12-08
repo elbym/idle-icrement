@@ -132,7 +132,8 @@ def _regeln(g: Game) -> list[Zeile]:
                  "(auch UP, Upgrades, Generatoren, Herausforderungen, Beförderungen) und gibt Funken "
                  "für den Funken-Baum."),
             ("", "• Konstellationen (Ansicht Sterne) lassen sich nur bis zur ersten Unendlichkeit nach "
-                 "einem Urknall wählen. Sind Plätze frei, wartet die Auto-Unendlichkeit bis zu 2 Minuten."),
+                 "einem Urknall wählen. Sind Plätze frei, wartet die Auto-Unendlichkeit bis zu 2 Minuten. "
+                 "Danach merkt [Enter] sie für den nächsten Durchlauf vor (→✦), sie gelten ab dem nächsten Urknall."),
             ("", "• Urknall-Herausforderungen starten jederzeit. Nach der ersten Unendlichkeit setzt der "
                  "Start den ganzen Urknall-Durchlauf zurück (ohne Funken)."),
             ("h", "Sternenschmiede"),

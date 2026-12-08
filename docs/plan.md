@@ -106,6 +106,10 @@ spürbar schneller und bekommt neue Werkzeuge.
   bei ~11 %. buy_all kaufte ~2400 Level einzeln pro Bild; jetzt nach 64 Einzelkäufen der Rest
   bis zu einer Preisschwelle (über float-Logarithmen gesucht). Prestige-Gewinn, Energie,
   Geduld und Sammler rechnen über float-Logarithmen. Jetzt ~3 %.
+- **Sterne vormerken** (2026-12-08, Spielstand Version 14): Ist die Auswahl festgelegt,
+  merkt [Enter] Konstellationen für den nächsten Durchlauf vor (`stars_next`); `_reset_urknall`
+  übernimmt sie (Anzeige-Reihenfolge, so viele wie Plätze). Grund: Das Zeitfenster bis zur
+  ersten Unendlichkeit ist spät nur Sekunden lang.
 - **Runden-Balken in drei Phasen** (2026-12-08, Spielstand Version 11): Ring 1
   startet mit 1,25 Runden/s, nach 1–2 min liegen die Ringe bei 10–60/s; der
   Füllbalken (eine Runde) war daher nach Sekunden weg. Jetzt: (1) Füllbalken über

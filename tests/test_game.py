@@ -1284,3 +1284,30 @@ class SchmiedeTests(unittest.TestCase):
             del d[k]
         h = Game.from_dict(d)
         self.assertEqual((h.schmieden, h.asche, h.stufen, h.veredelung), (0, 0, set(), [0] * len(h.rings)))
+
+
+class SterneVormerkenTests(unittest.TestCase):
+    def test_vormerken_gilt_ab_dem_naechsten_urknall(self):
+        from kreislauf.urknall import STARS, URKNALL_MIN
+        g = Game(upgrades={"grenzbruch"}, score=URKNALL_MIN)
+        g.urknall()
+        a, b, c = (s.key for s in STARS[:3])
+        g.toggle_star(a)
+        g.urknall_infs = 1                                   # jetzt festgelegt
+        self.assertFalse(g.toggle_star(b))
+        self.assertTrue(g.toggle_star_next(b))
+        self.assertEqual((g.stars, g.stars_next), ({a}, {a, b}))
+        self.assertFalse(g.toggle_star_next(c))              # 2 Plätze, beide vorgemerkt
+        d = Game.from_dict(g.to_dict())
+        self.assertEqual(d.stars_next, {a, b})
+        g.upgrades.add("grenzbruch")
+        g.score = URKNALL_MIN
+        g.urknall()
+        self.assertEqual((g.stars, g.stars_next), ({a, b}, None))
+
+    def test_ohne_vormerkung_bleibt_alles(self):
+        from kreislauf.urknall import STARS, URKNALL_MIN
+        g = Game(upgrades={"grenzbruch"}, score=URKNALL_MIN, urknalls=1, stars={STARS[0].key})
+        g.urknall()
+        self.assertEqual(g.stars, {STARS[0].key})
+        self.assertIsNone(Game.from_dict({k: v for k, v in g.to_dict().items() if k != "stars_next"}).stars_next)

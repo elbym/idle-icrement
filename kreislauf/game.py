@@ -94,7 +94,7 @@ from .urknall import (
     URKNALL_MIN,
 )
 
-SAVE_VERSION = 13
+SAVE_VERSION = 14
 
 # name, Grundkosten, Kostenfaktor, Runden/s pro Level, Farbe (curses), Faktor auf den Mult-Zuwachs,
 # ab so vielen Urknalls verfügbar
@@ -377,6 +377,7 @@ class Game:
     urknalls: int = 0
     nodes: set[str] = field(default_factory=set)       # gekaufte Knoten des Funken-Baums
     stars: set[str] = field(default_factory=set)       # aktive Konstellationen
+    stars_next: set[str] | None = None                  # vorgemerkt für den nächsten Urknall-Durchlauf
     u_challenge: str | None = None
     u_challenges_done: set[str] = field(default_factory=set)
     urknall_infs: int = 0          # Unendlichkeiten seit dem letzten Urknall
@@ -1238,6 +1239,27 @@ class Game:
         self.apply_rules()
         return True
 
+    def slots_naechste(self) -> int:
+        """Plätze im nächsten Durchlauf (Meilenstein beim nächsten Urknall, laufende „Einsamkeit“)."""
+        n = self.slots() + sum(1 for m in (3, 8) if self.urknalls + 1 == m)
+        if self.u_challenge == "einsamkeit" and not self.u_done("einsamkeit"):
+            n += 1
+        return n
+
+    def toggle_star_next(self, key: str) -> bool:
+        """Konstellation für den nächsten Durchlauf vormerken (solange die jetzige feststeht)."""
+        if key not in STAR_BY_KEY or not self.urknalls or self.stars_editable():
+            return False
+        plan = set(self.stars) if self.stars_next is None else self.stars_next
+        if key in plan:
+            plan.discard(key)
+        elif len(plan) < self.slots_naechste():
+            plan.add(key)
+        else:
+            return False
+        self.stars_next = plan
+        return True
+
     def can_buy_node(self, key: str) -> bool:
         n = NODE_BY_KEY[key]
         return key not in self.nodes and all(r in self.nodes for r in n.requires) and self.funken >= n.cost
@@ -1286,6 +1308,9 @@ class Game:
         self.urknall_infs = 0
         self.urknall_time = 0.0
         self.urknall_rekord = ZERO
+        if self.stars_next is not None:   # Vormerkung gilt ab jetzt (Anzeige-Reihenfolge, so viele Plätze wie da)
+            self.stars = set([k for k in STAR_BY_KEY if k in self.stars_next][: self.slots()])
+            self.stars_next = None
         self._reset_infinity()
 
     # --- Sternenschmiede ----------------------------------------------------------
@@ -1563,6 +1588,7 @@ class Game:
             "urknalls": self.urknalls,
             "nodes": sorted(self.nodes),
             "stars": sorted(self.stars),
+            "stars_next": None if self.stars_next is None else sorted(self.stars_next),
             "u_challenge": self.u_challenge,
             "u_challenges_done": sorted(self.u_challenges_done),
             "urknall_infs": self.urknall_infs,
@@ -1635,6 +1661,7 @@ class Game:
             urknalls=int(d.get("urknalls", 0)),
             nodes={k for k in d.get("nodes", []) if k in NODE_BY_KEY},
             stars={k for k in d.get("stars", []) if k in STAR_BY_KEY},
+            stars_next=None if d.get("stars_next") is None else {k for k in d["stars_next"] if k in STAR_BY_KEY},
             u_challenge=d.get("u_challenge") if d.get("u_challenge") in U_CHALLENGE_BY_KEY else None,
             u_challenges_done={k for k in d.get("u_challenges_done", []) if k in U_CHALLENGE_BY_KEY},
             urknall_infs=int(d.get("urknall_infs", 0)),

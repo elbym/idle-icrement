@@ -74,7 +74,7 @@ In den einzelnen Ansichten:
 | Verlauf | `z` Zeitraum wechseln (alles, letzte 4 h, letzte Stunde) · `f` Fortschritt / Anteile der Formel |
 | Urknall | `Enter` Funken-Knoten kaufen oder Urknall-Herausforderung starten (zweimal drücken) · `x` abbrechen |
 | Schmiede | `Enter` Schmiede bauen (Funken), Ring veredeln oder zweite Stufe kaufen (Asche) |
-| Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus |
+| Sterne | `1`–`8` wählen · `Enter` Konstellation an/aus (wenn festgelegt: für den nächsten Durchlauf vormerken) |
 | Automatik | `1`–`7` wählen · `Enter` an/aus (noch nicht gekaufte Automatik: kaufen) · `+`/`-` Schwelle ändern (auch für Auto-Unendlichkeit nach dem Grenzbruch und Auto-Urknall) |
 
 ## Spielprinzip
@@ -285,7 +285,9 @@ In den einzelnen Ansichten:
   wie es Plätze gibt (2 am Anfang, mehr durch Meilensteine, Funken-Baum und
   „Einsamkeit“). Die Auswahl lässt sich nur bis zur ersten Unendlichkeit nach einem
   Urknall ändern. Solange dann noch Plätze frei sind, steht oben „☆ Sterne frei“, und
-  die Auto-Unendlichkeit wartet bis zu 2 Minuten, damit du sie belegen kannst.
+  die Auto-Unendlichkeit wartet bis zu 2 Minuten, damit du sie belegen kannst. Danach
+  lassen sich Konstellationen für den nächsten Durchlauf vormerken (grün `→✦`, gelb `[✦]`
+  gilt jetzt); der nächste Urknall übernimmt sie.
 
   | Konstellation | Wirkung |
   |---|---|
