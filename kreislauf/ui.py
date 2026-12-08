@@ -94,7 +94,9 @@ VIEW_SHORT = {
 VIEW_TITLES = {k: t for k, t, _ in VIEWS}
 VIEW_HELP = {k: h for k, _, h in VIEWS}
 
-PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9]
+# Stufen für [+]/[-]; spät hat der Prestige-Mult hunderte Stellen, daher reichen die Faktoren weit
+PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9, 1e12, 1e15, 1e20, 1e30, 1e50, 1e100]
+PROMOTE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100]
 INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
 
 # Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
@@ -585,24 +587,14 @@ class App:
         if self._enter(key):
             g.auto[name] = not g.auto.get(name)
         elif key in (ord("+"), ord("-")):
-            step = 1 if key == ord("+") else -1
-            if name == "prestige":
-                cur = g.auto["prestige_factor"]
-                idx = min(range(len(PRESTIGE_FACTORS)), key=lambda j: abs(PRESTIGE_FACTORS[j] - cur))
-                idx = max(0, min(len(PRESTIGE_FACTORS) - 1, idx + step))
-                g.auto["prestige_factor"] = PRESTIGE_FACTORS[idx]
-            elif name == "promote":
-                g.auto["promote_levels"] = max(1, min(20, int(g.auto["promote_levels"]) + step))
-            elif name == "infinity" and g.broken():
-                cur = g.auto["infinity_factor"]
-                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
-                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
-                g.auto["infinity_factor"] = INFINITY_FACTORS[idx]
-            elif name == "urknall":
-                cur = g.auto["urknall_factor"]
-                idx = min(range(len(INFINITY_FACTORS)), key=lambda j: abs(INFINITY_FACTORS[j] - cur))
-                idx = max(0, min(len(INFINITY_FACTORS) - 1, idx + step))
-                g.auto["urknall_factor"] = INFINITY_FACTORS[idx]
+            einstellung = {"prestige": ("prestige_factor", PRESTIGE_FACTORS), "promote": ("promote_levels", PROMOTE_LEVELS),
+                           "infinity": ("infinity_factor", INFINITY_FACTORS), "urknall": ("urknall_factor", INFINITY_FACTORS)}
+            if name in einstellung and (name != "infinity" or g.broken()):
+                feld, stufen = einstellung[name]
+                cur = g.auto[feld]   # nächste Stufe auf der Liste, auch wenn der Wert dazwischen liegt
+                idx = min(range(len(stufen)), key=lambda j: abs(stufen[j] - cur))
+                idx = max(0, min(len(stufen) - 1, idx + (1 if key == ord("+") else -1)))
+                g.auto[feld] = stufen[idx]
 
     # Urknall
     def _key_urknall(self, key: int) -> None:
@@ -1297,7 +1289,7 @@ class App:
             if name == "prestige":
                 self.put(y, x + 2, f"wenn neuer Prestige-Mult ≥ ×{fmt(g.auto['prestige_factor'])} × aktueller   [+/-]")
             elif name == "promote":
-                self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>2} Level gewinnt   [+/-]")
+                self.put(y, x + 2, f"wenn der schwächste Bonus mind. +{g.auto['promote_levels']:>3} Level gewinnt   [+/-]")
             elif name == "infinity":
                 if g.broken():
                     status = self._schwelle("infinity", g.infinities, g.up_gain(),
