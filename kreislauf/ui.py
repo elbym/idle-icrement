@@ -301,6 +301,8 @@ class App:
             self._infinity()
         elif key in (ord("k"), ord("K")):
             self._urknall()
+        elif key in (ord("f"), ord("F")):   # Verlauf und Diagramm rechts
+            self.formel_diagramm = not self.formel_diagramm
         elif key in (ord("s"), ord("S")):
             self.save()
             self.flash("Gespeichert")
@@ -858,8 +860,6 @@ class App:
         if key in (ord("z"), ord("Z")):
             self.window = (self.window + 1) % len(WINDOWS)
             self.flash(f"Zeitraum: {WINDOWS[self.window][0]}")
-        elif key in (ord("f"), ord("F")):
-            self.formel_diagramm = not self.formel_diagramm
 
     def _ref(self):
         """Referenz für den Schatten oder None."""
@@ -896,13 +896,21 @@ class App:
             self.draw_turning_points(y + 3, width + 3, ref)
 
     def draw_seitendiagramm(self, x: int, width: int, bottom: int) -> None:
-        """Kompaktes Diagramm rechts neben den anderen Ansichten."""
-        x2 = self.put(TOP, x, "Fortschritt", curses.A_BOLD)
-        x2 = self.put(TOP, x2 + 2, "⣿ du", self.color("ok") | curses.A_BOLD)
-        if self._ref():
-            x2 = self.put(TOP, x2 + 2, "⣿ Schatten", curses.A_DIM)
-        self.put(TOP, x2 + 2, f"({WINDOWS[SIDE_WINDOW][0]})", curses.A_DIM)
-        self.draw_diagramm(TOP + 2, x, width, bottom, SIDE_WINDOW)
+        """Kompaktes Diagramm rechts neben den anderen Ansichten; [f] wechselt auf die Anteile der Formel."""
+        if self.formel_diagramm:
+            x2 = self.put(TOP, x, "Anteile der Formel", curses.A_BOLD)
+            self.put(TOP, x2 + 2, f"({WINDOWS[SIDE_WINDOW][0]}, [f])", curses.A_DIM)
+            x2 = x
+            for name in FORMEL_FARBEN:
+                if name in self.game.wirkung_verlauf:
+                    x2 = self.put(TOP + 1, x2, f"⣿ {name}", self.color(FORMEL_FARBEN[name]) | curses.A_BOLD) + 1
+        else:
+            x2 = self.put(TOP, x, "Fortschritt", curses.A_BOLD)
+            x2 = self.put(TOP, x2 + 2, "⣿ du", self.color("ok") | curses.A_BOLD)
+            if self._ref():
+                x2 = self.put(TOP, x2 + 2, "⣿ Schatten", curses.A_DIM)
+            self.put(TOP, x2 + 2, f"({WINDOWS[SIDE_WINDOW][0]}, [f])", curses.A_DIM)
+        self.draw_diagramm(TOP + 2, x, width, bottom, SIDE_WINDOW, self.formel_diagramm)
 
     def draw_diagramm(self, top: int, x: int, width: int, bottom: int, window: int, formel: bool = False) -> None:
         """Fortschritt (oder Anteile der Formel) mit Achsen und Ereignis-Marken ab Spalte x, width breit, bis vor Zeile bottom."""

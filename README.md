@@ -205,9 +205,9 @@ In den einzelnen Ansichten:
   auch vor dem Kauf.
   Ist das Terminal mindestens 161 Spalten breit, steht das Diagramm in allen anderen
   Ansichten zusätzlich rechts daneben, dort immer für die letzte Stunde.
-  Mit `f` zeigt „Verlauf“ statt des Fortschritts die **Anteile der Formel**: je Teil
-  (Ringe, Energie, Prestige, Zeit, Exp, Runden/s) eine Linie mit seinem Anteil in % des
-  stärksten Teils, gemittelt über jede Minute (eine Stichprobe pro Sekunde). Aufgezeichnet
+  Mit `f` (in jeder Ansicht) zeigen „Verlauf“ und das Diagramm rechts statt des
+  Fortschritts die **Anteile der Formel**: je Teil (Ringe, Energie, Prestige, Zeit, Exp,
+  Runden/s) eine Linie mit seinem Anteil in % des stärksten Teils, gemittelt über jede Minute (eine Stichprobe pro Sekunde). Aufgezeichnet
   wird ab Spielstand-Version 9.
 
   Der **Fortschritt** ist ein einziger Wert, der nur steigt:
