@@ -97,7 +97,7 @@ VIEW_HELP = {k: h for k, _, h in VIEWS}
 # Stufen für [+]/[-]; spät hat der Prestige-Mult hunderte Stellen, daher reichen die Faktoren weit
 PRESTIGE_FACTORS = [1.5, 2.0, 3.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e6, 1e9, 1e12, 1e15, 1e20, 1e30, 1e50, 1e100]
 PROMOTE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100]
-INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
+INFINITY_FACTORS = [0.0, 0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1e3, 1e4, 1e6, 1e9, 1e12]
 
 # Zeiträume der Verlauf-Ansicht: (Name, Sekunden; 0 = alles)
 WINDOWS = [("alles", 0), ("letzte 4 h", 4 * 3600), ("letzte Stunde", 3600)]
