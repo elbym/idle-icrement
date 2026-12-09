@@ -13,7 +13,11 @@ ist alles linear wie früher.
 
 Grund-Ringe 1–10: logistische S-Kurven mit wanderndem Wendepunkt (i − ½) / 10,
 Rot steigt früh steil an und flacht ab, Weiß steigt spät und stark.
-Urknall-Ringe: je eine eigene Form, passend zum Namen.
+
+Urknall-Ringe: je eine eigene Form, passend zum Namen, aber **über die Zeit**:
+x = Zeit seit dem letzten Urknall / ``URKNALL_DAUER`` (1 h). Ihr Tempo ist wieder
+linear im Level, mal h(x) = f(x) / Mittelwert von f; über die erste Stunde ist h im
+Mittel 1, danach bleibt es bei h(1).
 
 Reine float-Rechnung ohne Import von ``game`` (testbar, billig).
 """
@@ -32,6 +36,7 @@ KOMET_BREITE = 0.06                 # Komet: Breite der Stufe (Standardabweichun
 PULSAR_TAKT = 4                     # Pulsar: Anzahl Pulse
 QUASAR_POL = 0.95                   # Quasar: x / (1 − a·x), Pol knapp hinter der Obergrenze
 CANTOR_TIEFE = 24                   # Kern: Rechentiefe der Teufelstreppe
+URKNALL_DAUER = 3600.0              # Sekunden seit dem Urknall, bis die Kurve oben ist
 
 _MITTEL_PUNKTE = 4000
 
@@ -125,13 +130,35 @@ FORMEN = baue_formen()
 
 
 def tempo_faktor(index: int, x: float, w: float | None = None) -> float:
-    """Ersatz für x (= Level / Obergrenze) im Tempo: w · g(x) + (1 − w) · x."""
+    """Ersatz für x (= Level / Obergrenze) im Tempo: w · g(x) + (1 − w) · x.
+
+    Nur Grund-Ringe; Urknall-Ringe sind im Level linear (ihre Kurve läuft über die Zeit).
+    """
     if w is None:
         w = FORM_STAERKE
     x = 0.0 if x <= 0 else (1.0 if x >= 1 else x)
-    if w <= 0 or index >= len(FORMEN):
+    if w <= 0 or not 0 <= index < GRUND_RINGE:
         return x
     return w * FORMEN[index].g(x) + (1 - w) * x
+
+
+def zeit_x(sekunden: float) -> float:
+    """Position auf der Zeit-Kurve: Sekunden seit dem Urknall / URKNALL_DAUER, 0 … 1."""
+    if sekunden <= 0:
+        return 0.0
+    return min(1.0, sekunden / URKNALL_DAUER)
+
+
+def zeit_faktor(index: int, sekunden: float, w: float | None = None) -> float:
+    """Tempo-Faktor eines Urknall-Rings: w · f(x) / Mittel(f) + (1 − w), x aus der Zeit.
+
+    Über die erste Stunde nach dem Urknall im Mittel 1. Grund-Ringe: immer 1.
+    """
+    if w is None:
+        w = FORM_STAERKE
+    if w <= 0 or not GRUND_RINGE <= index < len(FORMEN):
+        return 1.0
+    return w * 2 * FORMEN[index].g(zeit_x(sekunden)) + (1 - w)
 
 
 def neu_einstellen(k: float | None = None, w: float | None = None) -> None:

@@ -233,7 +233,10 @@ def _meilensteine(g: Game) -> list[Zeile]:
     ]
     if k["urknall"]:
         z.append(("", "  Urknall-Ringe haben eigene Formen: Nebel Gompertz-Kurve, Komet Stufe, Nova Smootherstep, "
-                      "Pulsar Welle, Quasar Hyperbel, Kern Teufelstreppe."))
+                      "Pulsar Welle, Quasar Hyperbel, Kern Teufelstreppe. Ihre Kurve läuft nicht über das Level, "
+                      "sondern über die Zeit seit dem letzten Urknall: Direkt danach stehen sie still, nach einer "
+                      "Stunde sind sie oben und bleiben dort. Über diese erste Stunde gemittelt sind sie so schnell "
+                      "wie ohne Kurve."))
     if k["urknall"]:
         z.append(("h", f"Urknall-Meilensteine (Urknalls bisher: {g.urknalls})"))
         for m in MILESTONES:

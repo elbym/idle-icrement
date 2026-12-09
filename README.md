@@ -187,19 +187,27 @@ Alle Regeln und Formeln, nach Ebene geordnet. Aufklappen, wenn du es genau wisse
 | Quasar | 8 | 1e1800 | 12 | ×300 |
 | Kern | 12 | 1e2500 | 20 | ×1000 |
 
-Auch die Urknall-Ringe haben eigene Kurven (ebenfalls auf gleiche Fläche normiert):
+Auch die Urknall-Ringe haben eigene Kurven, aber **über die Zeit**: x = Zeit seit dem
+letzten Urknall / 1 h (danach bleibt x = 1). Ihr Tempo ist im Level wieder gleichmäßig:
 
-| Ring | Kurve | Form | an der Obergrenze |
+    Runden/s = Basis · Level · f(x) / Mittelwert(f) · Meilensteine · Boni
+
+Über die erste Stunde gemittelt ist der Faktor 1. Direkt nach einem Urknall stehen die
+Urknall-Ringe still, nach einer Stunde laufen sie mit dem Faktor der letzten Spalte.
+
+| Ring | Kurve f(x) | Form | nach 1 h |
 |---|---|---|---|
-| Nebel | Gompertz e^(−6·e^(−6x)) | langes Verdichten, weich auslaufender Anstieg | ×0,81 |
-| Komet | glatte Stufe bei x = 0,5 (Breite 0,06) | „Periheldurchgang“ | ×1 |
-| Nova | Smootherstep 6x⁵ − 15x⁴ + 10x³ | ruhig an den Enden, Ausbruch dazwischen | ×1 |
-| Pulsar | x + sin(8πx) / (8π) | pulsiert in vier Takten | ×1 |
-| Quasar | x / (1 − 0,95x) | Pol knapp hinter der Obergrenze | ×4,4 |
-| Kern | Teufelstreppe (Cantor-Funktion) | steigt nur in fraktalen Sprüngen | ×1 |
+| Nebel | Gompertz e^(−6·e^(−6x)) | langes Verdichten, weich auslaufender Anstieg | ×1,62 |
+| Komet | glatte Stufe bei x = 0,5 (Breite 0,06) | „Periheldurchgang“ nach 30 min | ×2 |
+| Nova | Smootherstep 6x⁵ − 15x⁴ + 10x³ | ruhig an den Enden, Ausbruch dazwischen | ×2 |
+| Pulsar | x + sin(8πx) / (8π) | pulsiert in vier Takten (alle 15 min) | ×2 |
+| Quasar | x / (1 − 0,95x) | Pol knapp hinter der Stunde | ×8,8 |
+| Kern | Teufelstreppe (Cantor-Funktion) | steigt nur in fraktalen Sprüngen | ×2 |
 
-Spät im Spiel werden die Ringe nach jeder Ascension sofort wieder bis zur Obergrenze
-gekauft; dann zählt vor allem der Faktor an der Obergrenze.
+Die Zeile unter der Ring-Liste zeigt bei Urknall-Ringen, wie weit die Stunde gelaufen ist.
+
+Spät im Spiel werden die Grund-Ringe nach jeder Ascension sofort wieder bis zur
+Obergrenze gekauft; dann zählt vor allem der Faktor an der Obergrenze.
 
 </details>
 

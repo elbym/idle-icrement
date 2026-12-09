@@ -43,7 +43,7 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/abzeichen.py` | Abzeichen (Daten und Prüfungen, ohne Import von `game`) und die gemeinsamen Abfragen `erreicht()`/`bekannt()` für Ebenen |
 | `kreislauf/hilfe.py` | Texte des Hilfe-Dialogs (`?`/`h`), Zahlen aus den Spielkonstanten, spätere Ebenen erst nach Freischaltung |
 | `kreislauf/ui.py` | curses-Oberfläche: Klasse `App`, Ansichten, Tasten |
-| `kreislauf/kurven.py` | Ring-Kurven: Tempo-Form je Ring über Level / Obergrenze (S-Kurven, Urknall-Formen), auf gleiche Fläche normiert |
+| `kreislauf/kurven.py` | Ring-Kurven: Grund-Ringe S-Kurven über Level / Obergrenze, Urknall-Ringe exotische Formen über die Zeit seit dem Urknall (1 h); auf gleiche Fläche normiert |
 | `kreislauf/pool.py` | Verbund: Einträge `pool/<id>.json`, Git-Abgleich im Hintergrund-Thread (`Pool`) |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
 | `tools/referenz.py` | Referenz-Bot: `step()` ist die Strategie, auch für Balance-Simulationen |
@@ -79,8 +79,9 @@ gespeicherte Partner.
   das Ergebnis fast unabhängig von der Bildrate. `automate()` läuft im festen Takt
   `AUTO_TAKT` (1 s Spielzeit, wie der Bot), nicht pro Bild: Spät steigt jeder Aufruf
   alle Ringe einmal auf, pro Bild hinge das Tempo sonst an der Bildrate.
-- `ring_speed()` rechnet mit Obergrenze · `kurven.tempo_faktor(i, Level / Obergrenze)` statt
-  mit dem Level (Ring-Kurven, `kurven.py`). Steilheit `S_STEIL` und Formstärke `FORM_STAERKE`
+- `ring_speed()` rechnet bei Grund-Ringen mit Obergrenze · `kurven.tempo_faktor(i, Level / Obergrenze)`
+  statt mit dem Level, bei Urknall-Ringen mit Level · `kurven.zeit_faktor(i, urknall_time)`
+  (Kurve über die Zeit seit dem Urknall, `URKNALL_DAUER` = 1 h; Ring-Kurven, `kurven.py`). Steilheit `S_STEIL` und Formstärke `FORM_STAERKE`
   lassen sich für Simulationen mit `kurven.neu_einstellen(k, w)` ändern; w = 0 ist linear.
 - `catch_up()` (Offline) läuft in höchstens 2000 Schritten über höchstens 24 h.
 - `buy_all()` nutzt einen Heap (wichtig für die CPU-Last bei voller Automatik).
@@ -148,7 +149,7 @@ Bisherige Zielwerte (Referenz-Bot):
 | erste Unendlichkeit | ~3 h 16 |
 | Grenzbruch | ~6 h 44 |
 | erster Urknall | ~8 h 38 |
-| Urknall 2 / 3 / 4 / 5 | 12:59 / 14:59 / 16:36 / 18:00 (mit Ring-Kurven, Stufe 7) |
+| Urknall 2 / 3 / 4 / 5 | 12:35 / 14:32 / 16:06 / 17:25 (Ring-Kurven, Urknall-Ringe über die Zeit) |
 
 Gelernte Lektionen:
 - Exponentielle Rückkopplungen explodieren (Prestige über der Grenze ist deshalb

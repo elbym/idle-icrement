@@ -622,12 +622,33 @@ Langer Lauf bis zum 12. Urknall: 26:38 statt 26:01 (+2 %), jeder Urknall 15–37
 - **Urknall-Ringe** stehen praktisch immer an der Obergrenze (mittleres x 0,94–1,0)
   und liefern kaum Runden (zusammen unter 1 %); ihr Wert liegt im Mult-Zuwachs. Ihre
   Formen sind daher fast nur zu sehen, ändern die Balance aber nicht messbar (auch
-  nicht Quasar ×4,4 an der Obergrenze). Wer sie spürbar machen will, müsste x anders
-  wählen (z. B. Zeit im Prestige-Lauf); das wäre eine eigene Entscheidung.
+  nicht Quasar ×4,4 an der Obergrenze). Deshalb laufen sie jetzt über die Zeit (siehe
+  „Nachtrag: Urknall-Ringe über die Zeit“).
 - CPU: früher Stand 0,30 → 0,35 %, Spielstand nach 8 Urknalls 0,60 → 0,65 % (im Rauschen).
 
 Referenzkurve neu erzeugt: erstes Prestige 4:08, erste Beförderung 12:56, erste
 Unendlichkeit 3:16, Grenzbruch 6:44, erster Urknall 8:38.
+
+### Nachtrag: Urknall-Ringe über die Zeit (2026-12-09)
+
+Wunsch des Nutzers: die Kurven der Urknall-Ringe über die Zeit laufen lassen. Ein
+Prestige-Lauf dauert spät nur 1–2 s, eine Unendlichkeit etwa 15 s, ein Urknall-
+Durchlauf anfangs 4 h, später etwa 1,2 h. Gewählt: **x = Zeit seit dem letzten Urknall
+/ 1 h** (`kurven.URKNALL_DAUER`), danach x = 1. Das Tempo der Urknall-Ringe ist im Level
+wieder linear, mal h(x) = f(x) / Mittelwert(f): über die erste Stunde im Mittel 1,
+danach h(1) (Nebel ×1,62, Quasar ×8,8, sonst ×2). Die Zeit steht schon im Spielstand
+(`urknall_time`); kein neues Feld.
+
+Simulation (Referenz-Bot, k = 10, w = 1, bis zum 12. Urknall):
+
+| | Urknall 1 | 2 | 3 | 4 | 5 | 8 | 12 |
+|---|---|---|---|---|---|---|---|
+| Kurve über Level | 8:38 | 12:59 | 14:59 | 16:36 | 18:00 | 21:52 | 26:38 |
+| Kurve über Zeit | 8:38 | 12:35 | 14:32 | 16:06 | 17:25 | 21:03 | 25:52 |
+
+Bis zum ersten Urknall gleich, danach jeder Urknall 24–49 min früher (−3 %). Die
+Urknall-Ringe tragen 1,0 % statt 0,7 % der Runden. Die Referenz ist neu erzeugt (bis
+Ereignisse bis zum ersten Urknall unverändert; Urknall 5 jetzt vor 17:30 statt vor 18:00).
 
 ## Offene Ideen
 

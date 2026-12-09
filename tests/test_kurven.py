@@ -1,7 +1,7 @@
 import unittest
 
 from kreislauf import kurven
-from kreislauf.kurven import FORMEN, GRUND_RINGE, tempo_faktor
+from kreislauf.kurven import FORMEN, GRUND_RINGE, URKNALL_DAUER, tempo_faktor, zeit_faktor
 
 
 class KurvenTests(unittest.TestCase):
@@ -49,6 +49,23 @@ class KurvenTests(unittest.TestCase):
         self.assertEqual(tempo_faktor(0, -1.0), 0.0)
         self.assertAlmostEqual(tempo_faktor(0, 2.0), tempo_faktor(0, 1.0))
         self.assertEqual(tempo_faktor(99, 0.4), 0.4)   # Ring ohne Form: linear
+
+    def test_urknall_ringe_im_level_linear(self):
+        for i in range(GRUND_RINGE, len(FORMEN)):
+            self.assertAlmostEqual(tempo_faktor(i, 0.37), 0.37)
+
+    def test_zeit_kurve_mittel_eins_und_steigt(self):
+        n = 2000
+        for i in range(GRUND_RINGE, len(FORMEN)):
+            werte = [zeit_faktor(i, (j + 0.5) / n * URKNALL_DAUER) for j in range(n)]
+            self.assertAlmostEqual(sum(werte) / n, 1.0, places=2)
+            self.assertTrue(all(b >= a - 1e-12 for a, b in zip(werte, werte[1:])))
+            self.assertEqual(zeit_faktor(i, 0.0), 0.0)
+            self.assertAlmostEqual(zeit_faktor(i, 5 * URKNALL_DAUER), zeit_faktor(i, URKNALL_DAUER))
+
+    def test_zeit_kurve_grund_ringe_und_w_null(self):
+        self.assertEqual(zeit_faktor(0, 100.0), 1.0)
+        self.assertEqual(zeit_faktor(GRUND_RINGE, 100.0, w=0.0), 1.0)
 
     def test_teufelstreppe(self):
         self.assertAlmostEqual(kurven.kern(0.5), 0.5)          # mittleres Drittel ist flach
