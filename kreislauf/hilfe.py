@@ -224,7 +224,19 @@ def _meilensteine(g: Game) -> list[Zeile]:
         ("", f"  Bei {erste} und dann alle {MILESTONE_EVERY} gekauften Level eines Rings: "
              f"Runden/s ×{plain_simple(MILESTONE_SPEED)}. Ascension behält sie, Prestige setzt sie zurück. "
              "Spalte ★ zeigt die erreichten, „nächst.“ den nächsten."),
+        ("h", "Ring-Kurven"),
+        ("", "  Wie schnell ein Ring dreht, hängt nicht gleichmäßig vom Level ab, sondern von seiner Kurve "
+             "über Level / Obergrenze. Rot legt früh los und flacht ab, Weiß bleibt lange langsam und zieht "
+             "am Ende stark an; die Ringe dazwischen haben ihre Hochphase nacheinander. Über den ganzen "
+             "Bereich gemittelt ist jeder Ring so schnell wie mit gleichmäßigem Anstieg. Die unterste Zeile "
+             "der Ringe-Ansicht zeigt die Kurve des gewählten Rings und wo er gerade steht."),
     ]
+    if k["urknall"]:
+        z.append(("", "  Urknall-Ringe haben eigene Formen: Nebel Gompertz-Kurve, Komet Stufe, Nova Smootherstep, "
+                      "Pulsar Welle, Quasar Hyperbel, Kern Teufelstreppe. Ihre Kurve läuft nicht über das Level, "
+                      "sondern über die Zeit seit dem letzten Urknall: Direkt danach stehen sie still, nach einer "
+                      "Stunde sind sie oben und bleiben dort. Über diese erste Stunde gemittelt sind sie so schnell "
+                      "wie ohne Kurve."))
     if k["urknall"]:
         z.append(("h", f"Urknall-Meilensteine (Urknalls bisher: {g.urknalls})"))
         for m in MILESTONES:

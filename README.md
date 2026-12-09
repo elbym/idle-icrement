@@ -157,6 +157,22 @@ Alle Regeln und Formeln, nach Ebene geordnet. Aufklappen, wenn du es genau wisse
   ×1,5 schneller. Ascension behält sie, Prestige setzt sie zurück.
 - **Ascension:** An der Obergrenze (100, +10 je Ascension) fällt der Ring auf Level 5 zurück.
   Sein Mult wächst danach 10-mal schneller, die Level werden teurer.
+- **Ring-Kurven:** Runden/s wachsen nicht gleichmäßig mit dem Level, sondern nach einer
+  eigenen Kurve je Ring über x = Level / Obergrenze:
+  Runden/s = Grundtempo · Obergrenze · g(x) · 1,5^Meilensteine · Boni.
+  Die zehn Grund-Ringe haben logistische S-Kurven, deren steilste Stelle von Ring zu Ring
+  wandert: (i − 0,5) / 10, also 0,05 bei Rot und 0,95 bei Weiß (Steilheit 10). Jede Kurve ist
+  auf **gleiche Fläche** normiert: Über den ganzen Bereich gemittelt dreht jeder Ring so schnell
+  wie bei gleichmäßigem Anstieg. Die unterste Zeile der Ringe-Ansicht zeigt die Kurve des
+  gewählten Rings, die aktuelle Stelle und den Faktor gegenüber gleichmäßig.
+
+  | Ring | Faktor bei x = 0,25 | 0,5 | 0,75 | an der Obergrenze |
+  |---|---|---|---|---|
+  | Rot | ×1,9 | ×1,2 | ×0,79 | ×0,59 |
+  | Gelb | ×1,3 | ×1,3 | ×0,92 | ×0,69 |
+  | Türkis | ×0,40 | ×1,1 | ×1,2 | ×0,91 |
+  | Blau | ×0,09 | ×0,51 | ×1,4 | ×1,4 |
+  | Weiß | ×0,02 | ×0,11 | ×0,82 | ×3,2 |
 - Setzt ein Prestige die Ringe zurück, zeigt die Ansicht bis zu 10 s den höheren Stand von
   vorher, damit nichts flackert. Gerechnet wird mit den echten Werten.
 
@@ -170,6 +186,28 @@ Alle Regeln und Formeln, nach Ebene geordnet. Aufklappen, wenn du es genau wisse
 | Pulsar | 5 | 1e1200 | 8 | ×100 |
 | Quasar | 8 | 1e1800 | 12 | ×300 |
 | Kern | 12 | 1e2500 | 20 | ×1000 |
+
+Auch die Urknall-Ringe haben eigene Kurven, aber **über die Zeit**: x = Zeit seit dem
+letzten Urknall / 1 h (danach bleibt x = 1). Ihr Tempo ist im Level wieder gleichmäßig:
+
+    Runden/s = Basis · Level · f(x) / Mittelwert(f) · Meilensteine · Boni
+
+Über die erste Stunde gemittelt ist der Faktor 1. Direkt nach einem Urknall stehen die
+Urknall-Ringe still, nach einer Stunde laufen sie mit dem Faktor der letzten Spalte.
+
+| Ring | Kurve f(x) | Form | nach 1 h |
+|---|---|---|---|
+| Nebel | Gompertz e^(−6·e^(−6x)) | langes Verdichten, weich auslaufender Anstieg | ×1,62 |
+| Komet | glatte Stufe bei x = 0,5 (Breite 0,06) | „Periheldurchgang“ nach 30 min | ×2 |
+| Nova | Smootherstep 6x⁵ − 15x⁴ + 10x³ | ruhig an den Enden, Ausbruch dazwischen | ×2 |
+| Pulsar | x + sin(8πx) / (8π) | pulsiert in vier Takten (alle 15 min) | ×2 |
+| Quasar | x / (1 − 0,95x) | Pol knapp hinter der Stunde | ×8,8 |
+| Kern | Teufelstreppe (Cantor-Funktion) | steigt nur in fraktalen Sprüngen | ×2 |
+
+Die Zeile unter der Ring-Liste zeigt bei Urknall-Ringen, wie weit die Stunde gelaufen ist.
+
+Spät im Spiel werden die Grund-Ringe nach jeder Ascension sofort wieder bis zur
+Obergrenze gekauft; dann zählt vor allem der Faktor an der Obergrenze.
 
 </details>
 
