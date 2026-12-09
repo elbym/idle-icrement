@@ -126,6 +126,7 @@ AUTOMATIONS = [
     ("urknall", "Auto-Urknall", "uhrwerk"),
     ("schmiede", "Auto-Schmiede", "blasebalg"),
     ("upgrade", "Auto-Upgrade", "auto_upgrade"),
+    ("gens", "Auto-Generatoren", "auto_gens"),
 ]
 
 
@@ -1373,6 +1374,8 @@ class App:
                     self.put(y, x + 2, "sobald die Grenze erreicht ist (Schwelle erst nach dem Grenzbruch)", dim)
             elif name == "upgrade":
                 self.put(y, x + 2, "kauft Upgrades (Liste von oben) und wiederholbare (günstigstes zuerst)", dim)
+            elif name == "gens":
+                self.put(y, x + 2, "kauft Generatoren mit den übrigen UP (günstigster zuerst)", dim)
             elif name == "schmiede":
                 self.put(y, x + 2, "baut Schmieden (nach allen Funken-Knoten), kauft mit Asche das Günstigste", dim)
             elif name == "urknall":

@@ -34,6 +34,7 @@ UPGRADES = [
     Upgrade("auto_prestige", "Auto-Prestige", "Prestige, sobald der neue Mult groß genug ist", D(3), ("auto_asc",)),
     Upgrade("prestige_time", "Geduld", "Prestige-Mult wächst mit der Dauer des Durchlaufs", D(3), ("exp1",)),
     Upgrade("asc_plus", "Aufwind", "+2 Aufstiegskraft", D(5), ("speed1",)),
+    Upgrade("auto_gens", "Auto-Generatoren", "kauft Generatoren automatisch (günstigster zuerst)", D(10), ("gens",)),
     Upgrade("challenges", "Herausforderungen", "schaltet Herausforderungen frei", D(8), ("gens",)),
     Upgrade("inf_speed", "Erfahrung zählt", "Runden/s × (1 + Unendlichkeiten)^0,3", D(15), ("speed1",)),
     Upgrade("auto_promote", "Auto-Beförderung", "befördert automatisch den schwächsten Bonus", D(20), ("auto_prestige",)),

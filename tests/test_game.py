@@ -1380,6 +1380,18 @@ class AutoUpgradeTests(unittest.TestCase):
         self.assertIn("auto_upgrade", g.upgrades)
 
 
+class AutoGeneratorenTests(unittest.TestCase):
+    def test_kauft_generatoren_nur_wenn_an(self):
+        g = Game(upgrades={"gens", "auto_gens"}, up=D(100))
+        g.tick(1.0)
+        self.assertGreater(sum(x.bought for x in g.gens), 0)
+        self.assertLess(g.up, min(x.cost for x in g.gens))   # kauft, bis die UP nicht mehr reichen
+        g.auto["gens"] = False
+        g.up = D(1000)
+        g.tick(1.0)
+        self.assertEqual(g.up, 1000)
+
+
 class AutoFuellstandTests(unittest.TestCase):
     def test_misst_nur_mit_verlauf_und_zeigt_zuenden(self):
         from collections import deque

@@ -356,6 +356,7 @@ def default_auto() -> dict:
         "urknall_factor": 1.0,     # erst wenn Funken-Gewinn ≥ Faktor × Funken des letzten Urknalls
         "schmiede": True,
         "upgrade": True,
+        "gens": True,
     }
 
 
@@ -895,6 +896,7 @@ class Game:
             "urknall": "uhrwerk",
             "schmiede": "blasebalg",
             "upgrade": "auto_upgrade",
+            "gens": "auto_gens",
         }[name]
         return self.has(upgrade) and bool(self.auto.get(name))
 
@@ -908,6 +910,8 @@ class Game:
             self.schmiede_auto()   # gibt nur Funken und Asche aus, setzt nichts zurück
         if self.auto_on("upgrade"):
             self.upgrade_auto()    # gibt nur UP aus
+        if self.auto_on("gens"):
+            self.generatoren_kaufen()   # nach den Upgrades: gibt nur übrige UP aus
         if self.can_infinity():
             # Nach dem Urknall kurz warten, damit freie Konstellations-Plätze belegt werden können.
             sterne_warten = self.sterne_frei() and self.urknall_time < STAR_GRACE

@@ -300,11 +300,12 @@ Wartest du an der Grenze, wächst der Gewinn langsam: × (1 + t / (4 h + t)), al
 
 Mit UP kaufst du:
 
-- **Upgrades** (20 Stück, teils mit Voraussetzungen): vor allem Automatik, dazu Exponent,
+- **Upgrades** (21 Stück, teils mit Voraussetzungen): vor allem Automatik, dazu Exponent,
   Tempo, Aufstiegskraft und mehr.
 - **Generatoren:** Generator 1 erzeugt Energie, Generator 2 erzeugt Generator 1 und so weiter.
   Jeder Kauf verdoppelt die Leistung. Energie multipliziert den Mult-Zuwachs aller Ringe
-  mit `(1 + Energie)^0,4`.
+  mit `(1 + Energie)^0,4`. **Auto-Generatoren** (10 UP) kauft sie automatisch mit den UP, die
+  nach den Upgrades übrig sind (günstigster zuerst); es bleibt beim Urknall erhalten.
 - **Herausforderungen:** ein Durchlauf bis 1.79e308 mit Erschwernis (nur 5 Ringe, keine
   Beförderungen, Obergrenze 50, teurere Ringe). Jede geschaffte gibt eine dauerhafte
   Belohnung und +1 UP pro Unendlichkeit.

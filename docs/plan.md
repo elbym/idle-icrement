@@ -115,6 +115,9 @@ spürbar schneller und bekommt neue Werkzeuge.
 - **Auto-Upgrade** (2026-12-08): UP-Upgrade nach dem Grenzbruch (5000 UP), bleibt beim
   Urknall. Kauft wie der Referenz-Bot: Upgrades in Listen-Reihenfolge, dann wiederholbare
   (günstigstes zuerst). Der Bot kaufte das ohnehin selbst, die Balance bleibt.
+- **Auto-Generatoren** (2026-12-09): UP-Upgrade nach „Generatoren“ (10 UP), bleibt beim
+  Urknall. Kauft nach den Upgrades mit den übrigen UP Generatoren (günstigster zuerst), wie
+  der Bot. Referenz neu: Meilensteine unverändert.
 - **Ringe flackern nicht** (2026-12-08): Spät löst Prestige alle 1–5 s aus und setzt die
   Ringe zurück. Statt „Ewiger Kreise“ (Spielregel) nur die Anzeige: bis `RING_HALT` (10 s)
   nach dem Zurücksetzen zeigt jede Zeile den weiteren Stand aus „vorher“ und „jetzt“
