@@ -179,7 +179,9 @@ Ablauf: `pty.fork()`, im Kind `python3 -m kreislauf --save <kopie>`, Fenster per
 `TIOCSWINSZ` auf 120×24 setzen, Ausgabe in `pyte.Screen` füttern, Tasten als
 Bytes schreiben (Tab `\t`, Shift-Tab `\x1b[Z`, Pfeil runter `\x1bOB`). Mehrere
 Bilder aufnehmen und prüfen, dass die Kommas jeder Zeile in derselben Spalte
-bleiben. Für Spielstände in späten Phasen einen Stand laden, Felder setzen
+bleiben. Pfeiltasten nur als `\x1bOA`/`\x1bOB` (mit `\x1b[A` kommt kein
+`KEY_UP` an). Scrollt eine Liste, zeigt pyte manchmal alte Zeilen stehen (curses verschiebt
+Zeilen per Steuersequenz); im Zweifel `draw_<ansicht>()` mit einem Ersatz für `put` prüfen. Für Spielstände in späten Phasen einen Stand laden, Felder setzen
 (`upgrades`, `score`, `urknalls`, …) und als JSON speichern.
 
 CPU messen: dasselbe Pseudo-Terminal, nach dem Start 20 s laufen lassen und

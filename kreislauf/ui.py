@@ -158,6 +158,9 @@ class App:
         self._ring_letzt: tuple = ({}, 0.0)
         self._ring_halt: tuple = ({}, 0.0)
         self._ring_lauf = 0.0
+        # meiste Ringe, die seit dem letzten Urknall frei waren: hält die Auswahl über Prestige,
+        # Beförderung und Unendlichkeit (danach ist kurz nur Rot frei)
+        self._ringe_n = 1
         self.mods = None  # Modifiers des laufenden Bilds (setzt draw)
         self._auto_cache: tuple = ((), [])  # (Schlüssel, Zeichenbefehle) des Automatik-Diagramms
         self._init_curses()
@@ -310,10 +313,20 @@ class App:
         i = views.index(self.view) if self.view in views else 0
         self.view = views[(i + step) % len(views)]
 
+    def _ringe_anzahl(self) -> int:
+        """Wählbare Ringe: die meisten seit dem letzten Urknall freien, höchstens so viele, wie es gibt."""
+        g = self.game
+        self._ringe_n = min(max(self._ringe_n, len(g.unlocked_rings())), g.max_rings())
+        return self._ringe_n
+
+    def _ringe_auswahl_zurueck(self) -> None:
+        """Nach Urknall oder Herausforderung: Auswahl auf Rot, Ringzahl neu zählen."""
+        self.sel["ringe"], self._ringe_n = 0, 1
+
     def view_size(self) -> int:
         """Anzahl wählbarer Zeilen in der aktuellen Ansicht."""
         return {
-            "ringe": len(self.game.unlocked_rings()),
+            "ringe": self._ringe_anzahl(),
             "befoerderung": len(PROMOTIONS),
             "upgrades": len(UPGRADES) + (len(REBUYS) if self.game.broken() else 0),
             "generatoren": len(self.game.gens),
@@ -444,7 +457,9 @@ class App:
         r = g.rings[i]
         if g.buy(i):
             return
-        if r.at_cap:
+        if not g.is_unlocked(i):
+            self.flash(f"{r.name} ist noch gesperrt")
+        elif r.at_cap:
             self.flash(f"{r.name} ist am Limit – [a] für Ascension")
         else:
             self.flash(f"Nicht genug Punkte ({plain(r.cost)} benötigt)")
@@ -499,7 +514,6 @@ class App:
             return
         before, after = g.promotion_preview(key)
         g.promote(key)
-        self.sel["ringe"] = 0
         self.save()
         self.flash(f"Beförderung! {name}: Level {before} → {after}")
 
@@ -588,7 +602,7 @@ class App:
                 self.flash("Es läuft schon eine Herausforderung – [x] bricht sie ab")
             elif self._confirmed("challenge:" + c.key, f"Nochmal [Enter]: „{c.name}“ starten (setzt Ringe und Prestige zurück)"):
                 g.start_challenge(c.key)
-                self.sel["ringe"] = 0
+                self._ringe_auswahl_zurueck()
                 self.flash(f"Herausforderung „{c.name}“ läuft: Erreiche {plain(INF_LIMIT)} Punkte")
         elif key in (ord("x"), ord("X")):
             if not g.challenge:
@@ -683,7 +697,6 @@ class App:
         if not self._confirmed("prestige", "Nochmal [p] drücken, um Prestige auszulösen (setzt Ringe zurück)"):
             return
         g.prestige()
-        self.sel["ringe"] = 0
         self.save()
         self.flash(f"Prestige! Jetzt ×{plain(g.p_mult)} ^{fmt_exp(g.p_exp)}")
 
@@ -696,7 +709,6 @@ class App:
             return
         challenge = g.challenge
         gain = g.infinity()
-        self.sel["ringe"] = 0
         self.save()
         extra = f" Herausforderung „{CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
         self.flash(f"∞ Unendlichkeit! +{plain(gain)} UP.{extra}", 6)
@@ -713,7 +725,7 @@ class App:
             return
         challenge = g.u_challenge
         gain = g.urknall()
-        self.sel["ringe"] = 0
+        self._ringe_auswahl_zurueck()
         self.view = "sterne" if "sterne" in self.visible_views() else self.view
         self.save()
         extra = f" „{U_CHALLENGE_BY_KEY[challenge].name}“ geschafft!" if challenge else ""
@@ -1126,6 +1138,7 @@ class App:
         y += 1
         werte = self._ring_werte(g.unlocked_rings(), mods)
         frei = [g.rings[i] for i in sorted(werte)]
+        self._ringe_n = min(max(self._ringe_n, len(frei)), g.max_rings())   # Auswahl übersteht Prestige
         # Zeile für den nächsten gesperrten Ring (oder die Sperre durch eine Herausforderung)
         hinweis = ""
         n = len(frei)
