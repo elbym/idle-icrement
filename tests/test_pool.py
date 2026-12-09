@@ -5,11 +5,13 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from kreislauf.pool import (
     ACTIVE_SECONDS,
     MAX_PROGRESS,
     Entry,
+    GitError,
     Pool,
     active_partners,
     clean_name,
@@ -67,6 +69,12 @@ class EntryTests(unittest.TestCase):
             self.assertEqual([p.id for p in pool.partners()], ["00000002"])
             self.assertTrue(os.path.exists(entry_path(root, "00000001")))
             self.assertEqual(pool.last_error, "")
+
+    def test_https_remote_gibt_hinweis(self):
+        res = subprocess.CompletedProcess([], 128, "", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n")
+        with tempfile.TemporaryDirectory() as root, mock.patch("subprocess.run", return_value=res):
+            with self.assertRaisesRegex(GitError, "auf SSH umstellen"):
+                Pool(root, "00000001", "A")._git("push")
 
 
 @unittest.skipUnless(shutil.which("git"), "git fehlt")

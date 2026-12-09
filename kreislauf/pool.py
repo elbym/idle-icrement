@@ -276,6 +276,9 @@ class Pool:
             raise GitError(f"git {args[0]}: {e.strerror or e}") from None
         if check and res.returncode != 0:
             lines = [ln.strip() for ln in (res.stderr or res.stdout).splitlines() if ln.strip()]
+            if any("could not read Username" in ln for ln in lines):
+                # HTTPS-Remote ohne gespeicherten Token: SSH-Schlüssel greifen dort nicht
+                raise GitError(f"git {args[0]}: HTTPS-Remote, auf SSH umstellen (git@github.com:…)")
             raise GitError(f"git {args[0]}: {lines[0][:70] if lines else 'Fehler ' + str(res.returncode)}")
         return res.stdout
 
