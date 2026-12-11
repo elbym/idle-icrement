@@ -5,6 +5,23 @@ Schiebereglern ausprobieren und Simulationsdaten als Kurven ansehen. Alles kommt
 `tools/desmos.py`; die Zahlen darin stammen aus den Spielkonstanten, sie bleiben also
 aktuell, wenn sich die Balance ändert.
 
+## Fertige Graphen (Stand 2026-12-11)
+
+Zum Ansehen und Ausprobieren reicht ein Klick; jeder Link ist eine Kopie, Änderungen
+darin bleiben bei dir:
+
+| Graph | Link |
+|---|---|
+| Ring-Kurven der zehn Grund-Ringe (Regler k, w) | https://www.desmos.com/calculator/hfsadqhczf |
+| Urknall-Ringe über die Zeit seit dem Urknall | https://www.desmos.com/calculator/hojtdxibbv |
+| Prestige: Mult aus den Stellen der Punkte, Dämpfung d | https://www.desmos.com/calculator/8yurlwc5mo |
+| Formel der Punkte/s als gestapelter Balken | https://www.desmos.com/calculator/jkkc3iepiq |
+| Simulation 18 h: Stellen jedes Teils | https://www.desmos.com/calculator/1lhjyldvf5 |
+| Simulation 18 h: Anteil jedes Teils | https://www.desmos.com/calculator/dwqugh5dnt |
+
+Die Links zeigen den Stand ihres Datums. Nach einer Balance-Änderung neu erzeugen
+(siehe „Graphen neu erzeugen“ unten).
+
 Große Zahlen rechnet Desmos nicht (Grenze etwa 1e308). Deshalb steht überall die
 **Anzahl der Stellen** (log10): 1e300 Punkte sind 300, ein Faktor ×1000 sind 3.
 
@@ -15,10 +32,12 @@ python3 tools/desmos.py formeln            # alle Teile
 python3 tools/desmos.py formeln kurven     # nur einen Teil
 ```
 
-Die Ausgabe in die Ausdrucksliste von Desmos einfügen. Jede Zeile ist ein Ausdruck;
-Zeilen, die mit `"` beginnen, werden Notizen. Falls Desmos mehrere Zeilen nicht auf
-einmal annimmt, die Zeilen einzeln einfügen. Zahlen wie `k=10` werden zu
-Schiebereglern.
+Die Ausgabe in die erste Zeile der Ausdrucksliste von Desmos einfügen: Desmos teilt
+sie in Ausdrücke auf, Zeilen mit `"` am Anfang werden Notizen, Zahlen wie `k=10` werden
+zu Schiebereglern. Desmos liest eingefügten Text als LaTeX, deshalb ist die Ausgabe
+Desmos-LaTeX (`e^{-z}`, `\le`, `\left\{…\right\}`); Klartext wie `e^(-z)` oder `<=`
+versteht es beim Einfügen falsch. Hilfsausdrücke (z. B. `s`, `L`, `f`) zeichnet Desmos
+mit; im fertigen Graphen sind sie ausgeblendet.
 
 | Teil | Was man sieht | Achsen |
 |---|---|---|
@@ -36,6 +55,7 @@ Hinweise:
   angenähert, die Abweichung zum Spiel beträgt höchstens 0,02.
 - **Kern:** Die Teufelstreppe ist als Punktliste eingefügt; in Desmos beim Ausdruck „Linien“
   einschalten.
+- **Ringliste:** Sie heißt `j`, weil `r` in Desmos der Polar-Radius ist.
 - Die Teile verwenden verschiedene Namen und können zusammen in einem Graphen stehen.
 
 ## 2. Simulationsdaten
@@ -79,6 +99,23 @@ Ablauf in Desmos:
    der Tabelle.
 
 Desmos nimmt höchstens 10 000 Zeilen auf einmal; 18 h im 5-min-Takt sind 217 Zeilen.
+
+## Graphen neu erzeugen
+
+`python3 tools/desmos.py graph <teil>` gibt einen fertigen Desmos-Zustand als JSON aus
+(Teile: kurven, urknall, prestige, formel, daten; bei daten mit `--datei d.tsv`, mit
+`--anteile` die Anteile). Hilfsausdrücke sind ausgeblendet, Regler haben passende
+Bereiche, Ringe und Teile ihre Farben. Den Zustand lädt man auf desmos.com/calculator
+über die Browser-Konsole:
+
+```js
+Calc.setBlank(); Calc.setExpressions(z.ausdruecke);
+Calc.setMathBounds({left: z.fenster[0], right: z.fenster[1], bottom: z.fenster[2], top: z.fenster[3]});
+```
+
+Danach „Teilen“ → „Share a Snapshot“ für einen neuen Link (ohne Konto möglich). So
+sind die Links oben entstanden, automatisiert mit Playwright (nur zum Erzeugen, nicht
+im Projekt); dabei wurde jeder Graph auf Fehlermeldungen von Desmos geprüft.
 
 ## Grenzen
 
