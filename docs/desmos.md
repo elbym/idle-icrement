@@ -23,7 +23,7 @@ Schiebereglern.
 | Teil | Was man sieht | Achsen |
 |---|---|---|
 | `kurven` | die zehn S-Kurven der Grund-Ringe auf einmal (`g`), ihr Tempo gegenüber gleichmäßig (`q`); Regler `k` (Steilheit) und `w` (Formstärke) | x = Level / Obergrenze |
-| `urknall` | Tempo-Faktor der sechs Urknall-Ringe über die Zeit seit dem Urknall | x = Stunden |
+| `urknall` | Tempo-Faktor der sechs Urknall-Ringe über die Zeit seit dem Urknall (Funktionen von x, damit Desmos sie zeichnet) | x = Stunden |
 | `prestige` | Stellen des Prestige-Mult (`M`) und Exponent (`X`) aus den Stellen der Punkte, mit Dämpfung `d` über der Grenze | x = Stellen der Punkte |
 | `formel` | die Formel der Punkte/s als gestapelter Balken; Regler für Ringe, Prestige, Zeit, Runden/s und Exponent | – |
 | `daten` | Ausdrücke für die eingefügte Simulationstabelle (Anteile, Tempo) | x = Stunden |

@@ -105,22 +105,22 @@ def formeln_urknall() -> list[str]:
     }
     stunde = kurven.URKNALL_DAUER / 3600
     return [
-        '"Urknall-Ringe: Tempo-Faktor über t = Stunden seit dem Urknall (Mittel der ersten Stunde = 1)',
+        '"Urknall-Ringe: Tempo-Faktor über x = Stunden seit dem Urknall (Mittel der ersten Stunde = 1)',
         f"T={_zahl(stunde)}",
-        "p(t)={t<T:t/T,1} {t>=0}",
+        "p(x)={x<T:x/T,1} {x>=0}",
         "o(z)=1/(1+e^(-z))",
         f'"Nebel (Gompertz), danach ×{_zahl(1 / mittel["N"])}',
-        f"N(t)=(e^(-{_zahl(b)}*e^(-{_zahl(c)}*p(t)))-e^(-{_zahl(b)}))"
+        f"N(x)=(e^(-{_zahl(b)}*e^(-{_zahl(c)}*p(x)))-e^(-{_zahl(b)}))"
         f"/(e^(-{_zahl(b)}*e^(-{_zahl(c)}))-e^(-{_zahl(b)}))/{_zahl(mittel['N'])}",
         f'"Komet (Stufe, Näherung ohne erf), danach ×{_zahl(1 / mittel["K"])}',
-        f"K(t)=(o({_zahl(kz)}*(p(t)-0.5))-o(-{_zahl(kz / 2)}))/(o({_zahl(kz / 2)})-o(-{_zahl(kz / 2)}))"
+        f"K(x)=(o({_zahl(kz)}*(p(x)-0.5))-o(-{_zahl(kz / 2)}))/(o({_zahl(kz / 2)})-o(-{_zahl(kz / 2)}))"
         f"/{_zahl(mittel['K'])}",
         f'"Nova (Smootherstep), danach ×{_zahl(1 / mittel["V"])}',
-        f"V(t)=p(t)^3*(p(t)*(6*p(t)-15)+10)/{_zahl(mittel['V'])}",
+        f"V(x)=p(x)^3*(p(x)*(6*p(x)-15)+10)/{_zahl(mittel['V'])}",
         f'"Pulsar (Welle), danach ×{_zahl(1 / mittel["W"])}',
-        f"W(t)=(p(t)+sin({_zahl(2 * takt)}*pi*p(t))/({_zahl(2 * takt)}*pi))/{_zahl(mittel['W'])}",
+        f"W(x)=(p(x)+sin({_zahl(2 * takt)}*pi*p(x))/({_zahl(2 * takt)}*pi))/{_zahl(mittel['W'])}",
         f'"Quasar (Hyperbel), danach ×{_zahl(1 / mittel["Q"])}',
-        f"Q(t)=p(t)/(1-{_zahl(pol)}*p(t))*{_zahl(1 - pol)}/{_zahl(mittel['Q'])}",
+        f"Q(x)=p(x)/(1-{_zahl(pol)}*p(x))*{_zahl(1 - pol)}/{_zahl(mittel['Q'])}",
         f'"Kern (Teufelstreppe) als Punkte über die erste Stunde; in Desmos Linien einschalten, danach ×{_zahl(1 / mittel["C"])}',
         f"C={_kern_punkte()}",
         f"(C.x*T,C.y/{_zahl(mittel['C'])})",
