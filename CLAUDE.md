@@ -21,6 +21,7 @@ python3 -m unittest discover -s tests      # alle Tests (~1 s; der Git-Test in t
 python3 -m unittest tests.test_game.PrestigeTests.test_prestige_resets_and_rewards  # ein Test
 python3 -m kreislauf --reset               # Spielstand löschen, neu beginnen
 python3 tools/referenz.py 18               # Referenzkurve neu erzeugen (~2 min)
+python3 tools/desmos.py formeln            # Desmos-Ausdrücke; `daten` = Bot-Lauf als Tabelle (docs/desmos.md)
 ```
 
 Standard-Spielstand: `$XDG_DATA_HOME/kreislauf-idle/save.json` (sonst
@@ -47,6 +48,7 @@ Windows zusätzlich `windows-curses`). Füge keine Pakete hinzu.
 | `kreislauf/pool.py` | Verbund: Einträge `pool/<id>.json`, Git-Abgleich im Hintergrund-Thread (`Pool`) |
 | `kreislauf/referenz.json` | mitgelieferte Referenzkurve (vom Bot erzeugt, nicht von Hand ändern) |
 | `tools/referenz.py` | Referenz-Bot: `step()` ist die Strategie, auch für Balance-Simulationen |
+| `tools/desmos.py` | Formeln (Zahlen aus den Spielkonstanten) und Bot-Daten aus `wirkung()` zum Einfügen in Desmos; Anleitung `docs/desmos.md` |
 | `tests/test_game.py` | Unit-Tests (Logik, Zahlenformat, Speichern, Chronik, Urknall, Verbund-Boni) |
 | `tests/test_kurven.py` | Ring-Kurven: Enden, Fläche, steigt nur, Form |
 | `tests/test_pool.py` | Verbund-Dateien und Abgleich mit einem lokalen Bare-Repository |

@@ -568,6 +568,8 @@ sich das ungefähr.
 ```bash
 python3 -m unittest discover -s tests   # Tests
 python3 tools/referenz.py 18            # Referenzkurve für den Schatten neu erzeugen (~2 min)
+python3 tools/desmos.py formeln         # Formeln für Desmos (siehe docs/desmos.md)
+python3 tools/desmos.py daten > d.tsv   # Simulationsdaten für Desmos
 ```
 
 Die Referenz nach jeder Balance-Änderung neu erzeugen. Stufenplan, Entscheidungen und
